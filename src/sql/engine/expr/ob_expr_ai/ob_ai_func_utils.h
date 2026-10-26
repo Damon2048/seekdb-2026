@@ -288,6 +288,11 @@ public:
   static int check_info_type_dense_embedding(const ObAIFuncExprInfo *info);
   static int check_info_type_rerank(const ObAIFuncExprInfo *info);
   static bool ob_provider_check(const ObString &provider, const char *str_const) { return provider.case_compare(str_const) == 0; }
+  static int validate_embeddings(const ObIJsonBase *embeddings, int64_t expected_count = -1,
+                                 int64_t dimension = 0);
+  static int normalize_rerank_result(ObIAllocator &allocator, ObIJsonBase *response,
+                                   int64_t document_count, int64_t base_index,
+                                   ObJsonArray *&result);
   static int get_complete_provider(ObIAllocator &allocator, const ObString &provider, ObAIFuncIComplete *&complete_provider);
   static int get_embed_provider(ObIAllocator &allocator, const ObString &provider, ObAIFuncIEmbed *&embed_provider);
   static int get_rerank_provider(ObIAllocator &allocator, const ObString &provider, ObAIFuncIRerank *&rerank_provider);

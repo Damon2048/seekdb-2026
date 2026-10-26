@@ -1,0 +1,125 @@
+# Model-free AI function regression; see ../README.md.
+--disable_query_log
+--disable_result_log
+SET NAMES utf8mb4;
+SET @q21_previous_timeout = @@ob_query_timeout;
+SET ob_query_timeout = 60000000;
+--disable_warnings
+DROP TABLE IF EXISTS q21_actual, q21_filtered, q21_reference, q21_input;
+--enable_warnings
+--error 0,11112
+CALL dbms_ai_service.drop_ai_model_endpoint('q21_completion_ep');
+--error 0,11112
+CALL dbms_ai_service.drop_ai_model_endpoint('q21_embedding_ep');
+--error 0,11112
+CALL dbms_ai_service.drop_ai_model_endpoint('q21_rerank_ep');
+--error 0,11118
+CALL dbms_ai_service.drop_ai_model('q21_completion');
+--error 0,11118
+CALL dbms_ai_service.drop_ai_model('q21_embedding');
+--error 0,11118
+CALL dbms_ai_service.drop_ai_model('q21_rerank');
+CALL dbms_ai_service.create_ai_model('q21_completion', '{"type":"completion","model_name":"mock-completion"}');
+CALL dbms_ai_service.create_ai_model('q21_embedding', '{"type":"dense_embedding","model_name":"mock-embedding"}');
+CALL dbms_ai_service.create_ai_model('q21_rerank', '{"type":"rerank","model_name":"mock-rerank"}');
+CALL dbms_ai_service.create_ai_model_endpoint('q21_completion_ep', '{"ai_model_name":"q21_completion","scope":"ALL","url":"http://127.0.0.1:8000/v1/chat/completions","access_key":"mock-key","provider":"openai","request_model_name":"mock-completion-endpoint"}');
+CALL dbms_ai_service.create_ai_model_endpoint('q21_embedding_ep', '{"ai_model_name":"q21_embedding","scope":"ALL","url":"http://127.0.0.1:8000/v1/embeddings","access_key":"mock-key","provider":"OPENAI"}');
+CALL dbms_ai_service.create_ai_model_endpoint('q21_rerank_ep', '{"ai_model_name":"q21_rerank","scope":"ALL","url":"http://127.0.0.1:8000/v1/rerank","access_key":"mock-key","provider":"SILICONFLOW"}');
+CREATE TABLE q21_input (id INT PRIMARY KEY, body LONGTEXT);
+INSERT INTO q21_input VALUES (0, 'zero'), (1, '你好'), (2, NULL), (3, 'three'), (4, 'four');
+CREATE TABLE q21_reference (id INT PRIMARY KEY, embedding LONGTEXT);
+INSERT INTO q21_reference VALUES (0, AI_EMBED('q21_embedding', 'zero', 3));
+INSERT INTO q21_reference VALUES (1, AI_EMBED('q21_embedding', '你好', 3));
+INSERT INTO q21_reference VALUES (2, AI_EMBED('q21_embedding', NULL, 3));
+INSERT INTO q21_reference VALUES (3, AI_EMBED('q21_embedding', 'three', 3));
+INSERT INTO q21_reference VALUES (4, AI_EMBED('q21_embedding', 'four', 3));
+INSERT INTO q21_input SELECT id + 5, CONCAT(body, '-copy') FROM q21_input;
+INSERT INTO q21_input SELECT id + 10, CONCAT(body, '-copy') FROM q21_input;
+INSERT INTO q21_input SELECT id + 20, CONCAT(body, '-copy') FROM q21_input;
+INSERT INTO q21_input SELECT id + 40, CONCAT(body, '-copy') FROM q21_input;
+INSERT INTO q21_input SELECT id + 80, CONCAT(body, '-copy') FROM q21_input;
+let $q21_id = 5;
+while ($q21_id < 160)
+{
+  eval INSERT INTO q21_reference SELECT id, AI_EMBED('q21_embedding', body, 3) FROM q21_input WHERE id = $q21_id;
+  inc $q21_id;
+}
+CREATE TABLE q21_actual AS SELECT id, AI_EMBED('q21_embedding', body, 3) AS embedding FROM q21_input;
+CREATE TABLE q21_filtered AS SELECT id, AI_EMBED('q21_embedding', body, 3) AS embedding FROM q21_input WHERE MOD(id, 3) = 0 ORDER BY id LIMIT 17;
+SET @q21_documents = JSON_ARRAY('equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal', 'equal');
+SET @q21_objects = JSON_ARRAY(JSON_OBJECT('id', 0, 'text', 'equal'), JSON_OBJECT('id', 1, 'text', 'equal'), JSON_OBJECT('id', 2, 'text', 'equal'), JSON_OBJECT('id', 3, 'text', 'equal'), JSON_OBJECT('id', 4, 'text', 'equal'), JSON_OBJECT('id', 5, 'text', 'equal'), JSON_OBJECT('id', 6, 'text', 'equal'), JSON_OBJECT('id', 7, 'text', 'equal'), JSON_OBJECT('id', 8, 'text', 'equal'), JSON_OBJECT('id', 9, 'text', 'equal'), JSON_OBJECT('id', 10, 'text', 'equal'), JSON_OBJECT('id', 11, 'text', 'equal'), JSON_OBJECT('id', 12, 'text', 'equal'), JSON_OBJECT('id', 13, 'text', 'equal'), JSON_OBJECT('id', 14, 'text', 'equal'), JSON_OBJECT('id', 15, 'text', 'equal'), JSON_OBJECT('id', 16, 'text', 'equal'), JSON_OBJECT('id', 17, 'text', 'equal'), JSON_OBJECT('id', 18, 'text', 'equal'), JSON_OBJECT('id', 19, 'text', 'equal'), JSON_OBJECT('id', 20, 'text', 'equal'), JSON_OBJECT('id', 21, 'text', 'equal'), JSON_OBJECT('id', 22, 'text', 'equal'), JSON_OBJECT('id', 23, 'text', 'equal'), JSON_OBJECT('id', 24, 'text', 'equal'), JSON_OBJECT('id', 25, 'text', 'equal'), JSON_OBJECT('id', 26, 'text', 'equal'), JSON_OBJECT('id', 27, 'text', 'equal'), JSON_OBJECT('id', 28, 'text', 'equal'), JSON_OBJECT('id', 29, 'text', 'equal'), JSON_OBJECT('id', 30, 'text', 'equal'), JSON_OBJECT('id', 31, 'text', 'equal'), JSON_OBJECT('id', 32, 'text', 'equal'), JSON_OBJECT('id', 33, 'text', 'equal'), JSON_OBJECT('id', 34, 'text', 'equal'), JSON_OBJECT('id', 35, 'text', 'equal'), JSON_OBJECT('id', 36, 'text', 'equal'), JSON_OBJECT('id', 37, 'text', 'equal'), JSON_OBJECT('id', 38, 'text', 'equal'), JSON_OBJECT('id', 39, 'text', 'equal'), JSON_OBJECT('id', 40, 'text', 'equal'), JSON_OBJECT('id', 41, 'text', 'equal'), JSON_OBJECT('id', 42, 'text', 'equal'), JSON_OBJECT('id', 43, 'text', 'equal'), JSON_OBJECT('id', 44, 'text', 'equal'));
+SET @q21_ranked = AI_RERANK('q21_rerank', 'query', @q21_documents);
+SET @q21_ranked_objects = AI_RERANK('q21_rerank', 'query', @q21_objects, 'text');
+--enable_query_log
+--enable_result_log
+SELECT JSON_LENGTH(AI_EMBED('q21_embedding', 'default dimension')) > 0 AS ok;
+SELECT JSON_LENGTH(AI_EMBED('q21_embedding', 'explicit dimension', 3)) = 3 AS ok;
+SELECT AI_EMBED('q21_embedding', NULL) IS NULL AS ok;
+SELECT COUNT(*) = 160 AND SUM((a.embedding IS NULL) <> (i.body IS NULL)) = 0 AS ok FROM q21_actual a JOIN q21_input i USING (id);
+SELECT COUNT(*) = 160 AND SUM(NOT (a.embedding <=> r.embedding)) = 0 AS ok FROM q21_actual a JOIN q21_reference r USING (id);
+SELECT COUNT(*) = 17 AND SUM((a.embedding IS NULL) <> (i.body IS NULL)) = 0 AS ok FROM q21_filtered a JOIN q21_input i USING (id);
+SELECT SUM(NOT (embedding IS NULL OR JSON_LENGTH(embedding) = dim)) = 0 AS ok FROM (SELECT AI_EMBED('q21_embedding', body, MOD(id, 3) + 1) AS embedding, MOD(id, 3) + 1 AS dim FROM q21_input) s;
+SELECT CHAR_LENGTH(AI_COMPLETE('q21_completion', '你好', NULL)) > 0 AS ok;
+SELECT CHAR_LENGTH(AI_COMPLETE('q21_completion', '你好', JSON_OBJECT('temperature', 0.2, 'max_tokens', 16))) > 0 AS ok;
+SELECT AI_COMPLETE('q21_completion', AI_PROMPT('{0}/{0}', '雪')) = 'mock:雪/雪' AS ok;
+SELECT AI_COMPLETE('q21_completion', AI_PROMPT('{0}', AI_PROMPT('inner {0}', '雪'))) = 'mock:inner 雪' AS ok;
+SELECT JSON_VALID(SUBSTR(AI_COMPLETE('q21_completion', AI_PROMPT('{0}', JSON_ARRAY(1, '雪'))), 6)) AS ok;
+SELECT JSON_UNQUOTE(JSON_EXTRACT(SUBSTR(AI_COMPLETE('q21_completion', AI_PROMPT('{0}', JSON_OBJECT('name', '雪'))), 6), '$.name')) = '雪' AS ok;
+SELECT CHAR_LENGTH(AI_COMPLETE('q21_completion', REPEAT('雪', 10000))) > 10000 AS ok;
+SELECT JSON_LENGTH(@q21_ranked) = 45 AND JSON_EXTRACT(@q21_ranked, '$[0].index') = 0 AND JSON_EXTRACT(@q21_ranked, '$[44].index') = 44 AS ok;
+SELECT JSON_LENGTH(@q21_ranked_objects) = 45 AND JSON_EXTRACT(@q21_ranked_objects, '$[0].id') = 0 AND JSON_EXTRACT(@q21_ranked_objects, '$[44].id') = 44 AND JSON_EXTRACT(@q21_ranked_objects, '$[0]._model_score') IS NOT NULL AS ok;
+--disable_query_log
+--disable_result_log
+--error 1210
+SELECT AI_EMBED('q21_embedding', 'invalid dimension', 0);
+--error 1210
+SELECT AI_EMBED('q21_embedding', 'invalid dimension', -1);
+--error 1210
+SELECT AI_EMBED('q21_embedding', 'invalid dimension', 1.5);
+--error 1210
+SELECT AI_EMBED('q21_embedding', 'invalid dimension', NULL);
+--error 1210
+SELECT AI_COMPLETE('q21_completion', AI_PROMPT('{1}', 'only zero'));
+--error 1210
+SELECT AI_COMPLETE('q21_completion', AI_PROMPT('{-1}', 'negative'));
+--error 1210
+SELECT AI_COMPLETE('q21_completion', 'config', JSON_ARRAY(1, 2));
+--error 1210
+SELECT AI_RERANK('q21_rerank', 'query', JSON_ARRAY('text', 1));
+--error 1210
+SELECT AI_RERANK('q21_rerank', 'query', JSON_ARRAY(JSON_OBJECT('other', 'text')), 'text');
+CALL dbms_ai_service.alter_ai_model_endpoint('q21_completion_ep', '{"url":"http://127.0.0.1:8000/empty"}');
+--error 4070
+SELECT AI_COMPLETE('q21_completion', 'empty response');
+CALL dbms_ai_service.alter_ai_model_endpoint('q21_completion_ep', '{"url":"http://127.0.0.1:8000/malformed"}');
+--error 4070
+SELECT AI_COMPLETE('q21_completion', 'malformed response');
+CALL dbms_ai_service.alter_ai_model_endpoint('q21_completion_ep', '{"url":"http://127.0.0.1:8000/error"}');
+--error 4216
+SELECT AI_COMPLETE('q21_completion', 'network failure');
+CALL dbms_ai_service.alter_ai_model_endpoint('q21_embedding_ep', '{"url":"http://127.0.0.1:8000/error"}');
+--error 4216
+SELECT AI_EMBED('q21_embedding', body, 3) FROM q21_input WHERE body IS NOT NULL LIMIT 70;
+CALL dbms_ai_service.alter_ai_model_endpoint('q21_embedding_ep', '{"url":"http://127.0.0.1:8000/v1/embeddings"}');
+--enable_result_log
+DROP TABLE q21_actual, q21_filtered, q21_reference, q21_input;
+CALL dbms_ai_service.alter_ai_model_endpoint('q21_completion_ep', '{"provider":"oLlAmA","access_key":"","url":"http://127.0.0.1:8000/api/generate"}');
+CALL dbms_ai_service.alter_ai_model_endpoint('q21_embedding_ep', '{"provider":"ollama","access_key":"","url":"http://127.0.0.1:8000/api/embed"}');
+--enable_query_log
+SELECT AI_COMPLETE('q21_completion', 'native') = 'mock:native' AS ok;
+SELECT JSON_LENGTH(AI_EMBED('q21_embedding', 'native', 3)) = 3 AS ok;
+SELECT COUNT(*) = 2 AS ok FROM oceanbase.DBA_OB_AI_MODEL_ENDPOINTS WHERE ENDPOINT_NAME IN ('q21_completion_ep', 'q21_embedding_ep') AND UPPER(PROVIDER) = 'OLLAMA';
+--disable_query_log
+CALL dbms_ai_service.drop_ai_model_endpoint('q21_completion_ep');
+CALL dbms_ai_service.create_ai_model_endpoint('q21_completion_ep', '{"ai_model_name":"q21_completion","scope":"ALL","url":"http://127.0.0.1:8000/api/generate","provider":"OLLAMA"}');
+--enable_query_log
+SELECT AI_COMPLETE('q21_completion', 'keyless') = 'mock:keyless' AS ok;
+--disable_query_log
+CALL dbms_ai_service.drop_ai_model_endpoint('q21_completion_ep');
+CALL dbms_ai_service.drop_ai_model_endpoint('q21_embedding_ep');
+CALL dbms_ai_service.drop_ai_model_endpoint('q21_rerank_ep');
+CALL dbms_ai_service.drop_ai_model('q21_completion');
+CALL dbms_ai_service.drop_ai_model('q21_embedding');
+CALL dbms_ai_service.drop_ai_model('q21_rerank');
+SET ob_query_timeout = @q21_previous_timeout;
+--enable_query_log

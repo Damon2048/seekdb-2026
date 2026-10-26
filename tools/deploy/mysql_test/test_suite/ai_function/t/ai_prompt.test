@@ -7,8 +7,7 @@ connection default;
 # 正确
 select ai_prompt('{0}+{1}={2} 吗？请回答true或false','1');
 
-# not support
---error 1235 
+# JSON object arguments are supported
 select ai_prompt('{0}+{1}={2} 吗？请回答true或false',json_object("a","1"));
 
 
@@ -29,7 +28,7 @@ select ai_prompt(json_object("a","1"));
 --error 5083
 select ai_prompt('{0}+{1}={2} 吗？请回答true或false',1);
 
-# 表达式支持类型  支持任意数量的输入，要求都是varchar长度内的字符串，不支持其他类型，不允许输入null
+# 表达式支持字符串（包括 TEXT/LONGTEXT）和 JSON 参数，不允许 SQL NULL
 # test  
 --disable_warnings
 drop table if exists t1;
@@ -48,8 +47,7 @@ select ai_prompt(c) from t1;
 drop table t1;
 
 
-# 表达式不支持的类型 
-# test  text/blob
+# TEXT/LONGTEXT and LOB-backed string values are supported
 --disable_warnings
 drop table if exists t1;
 --enable_warnings
@@ -62,13 +60,9 @@ insert into t1 values(7, 'AA', 'bb', 'CC', 'dd');
 
 --error 5083
 select ai_prompt(nr) from t1;
---error 5083
 select ai_prompt(a) from t1;
---error 5083
 select ai_prompt(b) from t1;
---error 5083
 select ai_prompt(c) from t1;
---error 5083
 select ai_prompt(d) from t1;
 
 drop table t1;
@@ -236,3 +230,18 @@ WITH t3 AS (
 SELECT * FROM t3;
 
 drop table t1;
+
+--disable_query_log
+SET NAMES utf8mb4;
+CREATE TABLE q21_prompt_types (template_text TEXT, template_long LONGTEXT, argument_long LONGTEXT);
+INSERT INTO q21_prompt_types VALUES ('你好，{0}', REPEAT('{0}', 3000), REPEAT('雪', 5000));
+--enable_query_log
+SELECT JSON_TYPE(JSON_EXTRACT(AI_PROMPT('{0}', JSON_ARRAY(1, JSON_OBJECT('name', '雪'))), '$.args[0]')) = 'ARRAY' AS ok;
+SELECT JSON_TYPE(JSON_EXTRACT(AI_PROMPT('{0}', JSON_OBJECT('name', '雪')), '$.args[0]')) = 'OBJECT' AS ok;
+SELECT JSON_UNQUOTE(JSON_EXTRACT(AI_PROMPT('{0}', AI_PROMPT('inner {0}', '雪')), '$.args[0].template')) = 'inner {0}' AS ok;
+SELECT JSON_UNQUOTE(JSON_EXTRACT(AI_PROMPT(template_text, argument_long), '$.template')) = template_text AS ok FROM q21_prompt_types;
+SELECT CHAR_LENGTH(JSON_UNQUOTE(JSON_EXTRACT(AI_PROMPT(template_long, argument_long), '$.args[0]'))) = 5000 AS ok FROM q21_prompt_types;
+SELECT JSON_UNQUOTE(JSON_EXTRACT(AI_PROMPT('line\n"{0}"', '雪'), '$.args[0]')) = '雪' AS ok;
+--disable_query_log
+DROP TABLE q21_prompt_types;
+--enable_query_log

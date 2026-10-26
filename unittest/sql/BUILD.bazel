@@ -1,0 +1,15 @@
+load("//bazel:defs.bzl", "seekdb_module_cc_test")
+
+seekdb_module_cc_test(
+    name = "sql_tests",
+    srcs = [
+        "engine/expr/ob_expr_ai_prompt_test.cpp",
+        "engine/expr/test_ob_ai_func_client.cpp",
+        "engine/expr/test_ob_dashscope_utils.cpp",
+        "engine/expr/test_ob_openai_utils.cpp",
+        "engine/expr/test_ob_siliconflow_utils.cpp",
+    ],
+    test_hdrs = [],
+    module_interface = "//src/sql:sql_unit_test_interface",
+    shard_count = 1,
+)

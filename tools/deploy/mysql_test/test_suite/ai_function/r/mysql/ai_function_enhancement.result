@@ -1,0 +1,60 @@
+SELECT JSON_LENGTH(AI_EMBED('q21_embedding', 'default dimension')) > 0 AS ok;
+ok
+1
+SELECT JSON_LENGTH(AI_EMBED('q21_embedding', 'explicit dimension', 3)) = 3 AS ok;
+ok
+1
+SELECT AI_EMBED('q21_embedding', NULL) IS NULL AS ok;
+ok
+1
+SELECT COUNT(*) = 160 AND SUM((a.embedding IS NULL) <> (i.body IS NULL)) = 0 AS ok FROM q21_actual a JOIN q21_input i USING (id);
+ok
+1
+SELECT COUNT(*) = 160 AND SUM(NOT (a.embedding <=> r.embedding)) = 0 AS ok FROM q21_actual a JOIN q21_reference r USING (id);
+ok
+1
+SELECT COUNT(*) = 17 AND SUM((a.embedding IS NULL) <> (i.body IS NULL)) = 0 AS ok FROM q21_filtered a JOIN q21_input i USING (id);
+ok
+1
+SELECT SUM(NOT (embedding IS NULL OR JSON_LENGTH(embedding) = dim)) = 0 AS ok FROM (SELECT AI_EMBED('q21_embedding', body, MOD(id, 3) + 1) AS embedding, MOD(id, 3) + 1 AS dim FROM q21_input) s;
+ok
+1
+SELECT CHAR_LENGTH(AI_COMPLETE('q21_completion', '你好', NULL)) > 0 AS ok;
+ok
+1
+SELECT CHAR_LENGTH(AI_COMPLETE('q21_completion', '你好', JSON_OBJECT('temperature', 0.2, 'max_tokens', 16))) > 0 AS ok;
+ok
+1
+SELECT AI_COMPLETE('q21_completion', AI_PROMPT('{0}/{0}', '雪')) = 'mock:雪/雪' AS ok;
+ok
+1
+SELECT AI_COMPLETE('q21_completion', AI_PROMPT('{0}', AI_PROMPT('inner {0}', '雪'))) = 'mock:inner 雪' AS ok;
+ok
+1
+SELECT JSON_VALID(SUBSTR(AI_COMPLETE('q21_completion', AI_PROMPT('{0}', JSON_ARRAY(1, '雪'))), 6)) AS ok;
+ok
+1
+SELECT JSON_UNQUOTE(JSON_EXTRACT(SUBSTR(AI_COMPLETE('q21_completion', AI_PROMPT('{0}', JSON_OBJECT('name', '雪'))), 6), '$.name')) = '雪' AS ok;
+ok
+1
+SELECT CHAR_LENGTH(AI_COMPLETE('q21_completion', REPEAT('雪', 10000))) > 10000 AS ok;
+ok
+1
+SELECT JSON_LENGTH(@q21_ranked) = 45 AND JSON_EXTRACT(@q21_ranked, '$[0].index') = 0 AND JSON_EXTRACT(@q21_ranked, '$[44].index') = 44 AS ok;
+ok
+1
+SELECT JSON_LENGTH(@q21_ranked_objects) = 45 AND JSON_EXTRACT(@q21_ranked_objects, '$[0].id') = 0 AND JSON_EXTRACT(@q21_ranked_objects, '$[44].id') = 44 AND JSON_EXTRACT(@q21_ranked_objects, '$[0]._model_score') IS NOT NULL AS ok;
+ok
+1
+SELECT AI_COMPLETE('q21_completion', 'native') = 'mock:native' AS ok;
+ok
+1
+SELECT JSON_LENGTH(AI_EMBED('q21_embedding', 'native', 3)) = 3 AS ok;
+ok
+1
+SELECT COUNT(*) = 2 AS ok FROM oceanbase.DBA_OB_AI_MODEL_ENDPOINTS WHERE ENDPOINT_NAME IN ('q21_completion_ep', 'q21_embedding_ep') AND UPPER(PROVIDER) = 'OLLAMA';
+ok
+1
+SELECT AI_COMPLETE('q21_completion', 'keyless') = 'mock:keyless' AS ok;
+ok
+1

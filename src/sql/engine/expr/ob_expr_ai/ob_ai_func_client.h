@@ -54,6 +54,7 @@ private:
   int send_post(ObJsonObject *data, ObJsonObject *&response);
   int send_post_batch(ObArray<ObJsonObject *> &data_array, ObArray<ObJsonObject *> &responses);
   int init_easy_handle(CURL *curl, ObJsonObject *data, ObStringBuffer &response_buf);
+  int add_batch_request(ObJsonObject *data);
   static size_t write_callback(void *contents, size_t size, size_t nmemb, void *userp);
   bool is_retryable_status_code(int64_t http_code);
   bool is_timeout();
@@ -68,6 +69,7 @@ private:
   ObArray<ObStringBuffer *> response_buffers_;
   // atomic boolean value, used to check if the batch task is finished
   std::atomic<bool> is_finished_;
+  int batch_error_;
   int64_t max_retry_times_;
   int64_t abs_timeout_ts_;
   int64_t timeout_sec_;
