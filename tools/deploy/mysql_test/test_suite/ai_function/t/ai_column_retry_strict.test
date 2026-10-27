@@ -1,0 +1,71 @@
+let $q23_port=19123;
+--source test_suite/ai_function/include/ai_column_setup.inc
+CREATE TABLE q23_docs(id BIGINT PRIMARY KEY,`status` VARCHAR(20),content TEXT,tags JSON AI COLUMN(AI_COMPLETE('q23_text',content)) WITH(max_retries=0),emb VECTOR(4) AI COLUMN(AI_EMBED('q23_embed',content)) WITH(max_retries=0));
+--source test_suite/ai_function/include/ai_column_ids.inc
+INSERT INTO q23_docs(id,`status`,content) VALUES(1,'selected','ready');
+let $wait_condition=SELECT JSON_UNQUOTE(JSON_EXTRACT(__ai_column_state,@q23_tags_path))='READY' AND JSON_UNQUOTE(JSON_EXTRACT(__ai_column_state,@q23_emb_path))='READY' FROM q23_docs WHERE id=1;
+--source include/wait_condition.inc
+--exec python3 $MYSQL_TEST_DIR/test_suite/ai_function/include/ai_column_mock.py --port 19123 --control '{"rules":[{"contains":"pending","delay":1.5}]}'
+PREPARE q23_read FROM 'SELECT tags IS NOT NULL AS ok FROM q23_docs WHERE id=1';
+EXECUTE q23_read;
+INSERT INTO q23_docs(id,`status`,content) VALUES(2,'other','pending');
+SET SESSION ai_column_strict_read=ON;
+--error 3106
+EXECUTE q23_read;
+SELECT id FROM q23_docs WHERE id=1;
+--error 3106
+SELECT tags FROM q23_docs WHERE id=1;
+--error 3106
+SELECT tags FROM q23_docs WHERE id=-1;
+--error 3106
+SELECT tags FROM q23_docs WHERE 0;
+--error 3106
+UPDATE q23_docs SET `status`='bad' WHERE tags IS NOT NULL;
+--error 3106
+DELETE FROM q23_docs WHERE tags IS NOT NULL;
+SET SESSION ai_column_strict_read=OFF;
+let $wait_condition=SELECT JSON_UNQUOTE(JSON_EXTRACT(__ai_column_state,@q23_tags_path))='READY' AND JSON_UNQUOTE(JSON_EXTRACT(__ai_column_state,@q23_emb_path))='READY' FROM q23_docs WHERE id=2;
+--source include/wait_condition.inc
+SET SESSION ai_column_strict_read=ON;
+SELECT COUNT(tags)=2 AS ok FROM q23_docs;
+BEGIN;
+UPDATE q23_docs SET content='uncommitted input' WHERE id=1;
+--error 3106
+SELECT tags FROM q23_docs WHERE id=2;
+SELECT id FROM q23_docs WHERE id=2;
+ROLLBACK;
+SELECT COUNT(tags)=2 AS ok FROM q23_docs;
+DEALLOCATE PREPARE q23_read;
+SET SESSION ai_column_strict_read=OFF;
+ALTER TABLE q23_docs RETRY AI COLUMN tags WHERE `status`='selected';
+let $wait_condition=SELECT JSON_UNQUOTE(JSON_EXTRACT(__ai_column_state,@q23_tags_path))='READY' FROM q23_docs WHERE id=1;
+--source include/wait_condition.inc
+SELECT emb IS NOT NULL AS ok FROM q23_docs WHERE id=1;
+ALTER TABLE q23_docs RETRY AI COLUMN tags WHERE id=-1;
+ALTER TABLE q23_docs RETRY AI COLUMN tags WHERE status='FAILED';
+BEGIN;
+ALTER TABLE q23_docs RETRY AI COLUMN tags WHERE id=1;
+SELECT tags IS NULL AND emb IS NOT NULL AS ok FROM q23_docs WHERE id=1;
+--sleep 0.2
+--exec python3 $MYSQL_TEST_DIR/test_suite/ai_function/include/ai_column_mock.py --port 19123 --assert-calls 5
+ROLLBACK;
+SELECT tags IS NOT NULL AND emb IS NOT NULL AS ok FROM q23_docs WHERE id=1;
+--error 1210
+ALTER TABLE q23_docs RETRY AI COLUMN content WHERE id=1;
+--error 1064
+ALTER TABLE q23_docs RETRY AI COLUMN tags WHERE;
+--exec python3 $MYSQL_TEST_DIR/test_suite/ai_function/include/ai_column_mock.py --port 19123 --control '{"rules":[{"contains":"pending","always_fail":true}]}'
+ALTER TABLE q23_docs RETRY AI COLUMN tags WHERE id=2;
+let $wait_condition=SELECT JSON_UNQUOTE(JSON_EXTRACT(__ai_column_state,@q23_tags_path))='FAILED' FROM q23_docs WHERE id=2;
+--source include/wait_condition.inc
+SET SESSION ai_column_strict_read=ON;
+SELECT COUNT(emb)=2 AS ok FROM q23_docs;
+--error 3106
+SELECT tags FROM q23_docs;
+SET SESSION ai_column_strict_read=OFF;
+--exec python3 $MYSQL_TEST_DIR/test_suite/ai_function/include/ai_column_mock.py --port 19123 --control '{"rules":[]}'
+ALTER TABLE q23_docs RETRY AI COLUMN tags WHERE status='FAILED';
+let $wait_condition=SELECT JSON_UNQUOTE(JSON_EXTRACT(__ai_column_state,@q23_tags_path))='READY' FROM q23_docs WHERE id=2;
+--source include/wait_condition.inc
+SELECT COUNT(tags)=2 AS ok FROM q23_docs;
+DROP TABLE q23_docs;

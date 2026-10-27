@@ -235,6 +235,12 @@ int assign(const ObColumnSchemaV2 &src_schema);
   // false: generated columns or ROWID column
   inline bool is_column_stored_in_sstable() const
   { return !(is_virtual_generated_column() && !is_heap_alter_rowkey_column()); }
+  // AI expressions are metadata, never ordinary DEFAULT expressions.
+  bool is_ai_column() const { return column_flags_ & AI_COLUMN_FLAG; }
+  bool is_ai_state_column() const { return column_flags_ & AI_COLUMN_STATE_FLAG; }
+  const common::ObString &get_ai_column_info() const { return ai_column_info_; }
+  int set_ai_column_info(const common::ObString &info) { return deep_copy_str(info, ai_column_info_); }
+
   inline bool is_virtual_generated_column() const { return column_flags_ & VIRTUAL_GENERATED_COLUMN_FLAG; }
   inline bool is_stored_generated_column() const { return column_flags_ & STORED_GENERATED_COLUMN_FLAG; }
   inline bool is_cte_generated_column() const { return column_flags_ & CTE_GENERATED_COLUMN_FLAG; }
@@ -380,6 +386,7 @@ private:
   common::ObObj cur_default_value_; //collation must be same with the column
   common::ObString column_name_;
   common::ObString comment_;
+  common::ObString ai_column_info_;
   common::ObArrayHelper<common::ObString> extended_type_info_;//used for enum and set
   uint64_t prev_column_id_;
   uint64_t next_column_id_;

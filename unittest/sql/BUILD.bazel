@@ -3,6 +3,8 @@ load("//bazel:defs.bzl", "seekdb_module_cc_test")
 seekdb_module_cc_test(
     name = "sql_tests",
     srcs = [
+        "parser/test_ai_column_parser.cpp",
+        "resolver/test_ai_column_resolver.cpp",
         "engine/expr/ob_expr_ai_prompt_test.cpp",
         "engine/expr/test_ob_ai_func_client.cpp",
         "engine/expr/test_ob_dashscope_utils.cpp",

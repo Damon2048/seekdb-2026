@@ -29,7 +29,7 @@ namespace omt
 {
 
 ObAiService::ObAiService()
-  : is_inited_(false)
+  : is_inited_(false), incarnation_(ObTimeUtility::current_time())
 {
 }
 
@@ -53,6 +53,7 @@ int ObAiService::init()
   int ret = OB_SUCCESS;
   if (IS_INIT) {
     ret = OB_INIT_TWICE;
+  } else if (OB_FAIL(set_thread_count(4))) {
   } else {
     is_inited_ = true;
   }
@@ -61,6 +62,8 @@ int ObAiService::init()
 
 void ObAiService::destroy()
 {
+  stop();
+  wait();
   is_inited_ = false;
 }
 

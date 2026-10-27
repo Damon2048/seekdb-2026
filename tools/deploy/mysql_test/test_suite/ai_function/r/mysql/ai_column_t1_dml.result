@@ -1,0 +1,73 @@
+CREATE TABLE q23_docs(id BIGINT PRIMARY KEY,title VARCHAR(100),content TEXT,tags JSON AI COLUMN(AI_COMPLETE('q23_text',content)) WITH(max_retries=0));
+BEGIN;
+INSERT INTO q23_docs(id,content) VALUES(1,'rollback-input'),(2,'rollback-input-two');
+SELECT COUNT(*)=2 AND COUNT(tags)=0 AS ok FROM q23_docs;
+ok
+1
+ROLLBACK;
+SELECT COUNT(*)=0 AS ok FROM q23_docs;
+ok
+1
+BEGIN;
+INSERT INTO q23_docs(id,content) VALUES(1,'Café'),(2,'second'),(3,'third');
+COMMIT;
+SELECT COUNT(*)=3 AND COUNT(tags)=3 AS ok FROM q23_docs;
+ok
+1
+UPDATE q23_docs SET title='unrelated';
+UPDATE q23_docs SET content=content WHERE id=2;
+UPDATE q23_docs SET content='CAFE' WHERE id=1;
+SELECT JSON_UNQUOTE(JSON_EXTRACT(tags,'$.input')) LIKE 'CAFE%' AS ok FROM q23_docs WHERE id=1;
+ok
+1
+UPDATE q23_docs SET id=4 WHERE id=3;
+BEGIN;
+UPDATE q23_docs SET content='rollback-update' WHERE id=1;
+SELECT tags IS NULL AS ok FROM q23_docs WHERE id=1;
+ok
+1
+ROLLBACK;
+SELECT JSON_UNQUOTE(JSON_EXTRACT(tags,'$.input')) LIKE 'CAFE%' AS ok FROM q23_docs WHERE id=1;
+ok
+1
+UPDATE q23_docs SET tags=JSON_OBJECT();
+ERROR HY000: 'Assigning an AI COLUMN' is not supported for generated columns.
+INSERT INTO q23_docs(id,content,tags) VALUES(5,'x',NULL);
+ERROR HY000: 'Assigning an AI COLUMN' is not supported for generated columns.
+INSERT INTO q23_docs VALUES(6,'implicit','implicit input');
+DELETE FROM q23_docs;
+SELECT COUNT(*)=0 AS ok FROM q23_docs;
+ok
+1
+DROP TABLE q23_docs;
+CREATE TABLE q23_docs(id INT PRIMARY KEY,content TEXT,title VARCHAR(20),updated TIMESTAMP(6) DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),tags JSON AI COLUMN(AI_COMPLETE('q23_text',CONCAT(content,'@',updated))) WITH(max_retries=0));
+INSERT INTO q23_docs(id,content) VALUES(1,'timestamp');
+SET @q23_updated=(SELECT updated FROM q23_docs WHERE id=1);
+SELECT updated=@q23_updated AS ok FROM q23_docs WHERE id=1;
+ok
+1
+UPDATE q23_docs SET content=content WHERE id=1;
+SELECT updated=@q23_updated AND tags IS NOT NULL AS ok FROM q23_docs WHERE id=1;
+ok
+1
+UPDATE q23_docs SET title='changed' WHERE id=1;
+SET @q23_new_updated=(SELECT updated FROM q23_docs WHERE id=1);
+SELECT updated=@q23_new_updated AND updated<>@q23_updated AND JSON_UNQUOTE(JSON_EXTRACT(tags,'$.input')) LIKE CONCAT('timestamp@',updated,'%') AS ok FROM q23_docs WHERE id=1;
+ok
+1
+DROP TABLE q23_docs;
+CREATE TABLE q23_docs(id INT PRIMARY KEY,content TEXT);
+INSERT INTO q23_docs VALUES(1,'existing row');
+ALTER TABLE q23_docs ADD tags JSON AI COLUMN(AI_COMPLETE('q23_text',content));
+SELECT JSON_UNQUOTE(JSON_EXTRACT(tags,'$.input')) LIKE 'existing row%' AS ok FROM q23_docs;
+ok
+1
+ALTER TABLE q23_docs MODIFY tags JSON AI COLUMN(AI_COMPLETE('q23_text',CONCAT('new:',content)));
+SELECT JSON_UNQUOTE(JSON_EXTRACT(__ai_column_state,@q23_tags_path))='READY' AS ok FROM q23_docs;
+ok
+1
+ALTER TABLE q23_docs MODIFY tags JSON;
+ERROR 0A000: Changing AI COLUMN ownership with MODIFY; use ADD COLUMN not supported
+ALTER TABLE q23_docs MODIFY content JSON AI COLUMN(AI_COMPLETE('q23_text','x'));
+ERROR 0A000: Changing AI COLUMN ownership with MODIFY; use ADD COLUMN not supported
+DROP TABLE q23_docs;

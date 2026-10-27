@@ -480,6 +480,16 @@ int ObExprUuid::cg_expr(ObExprCGCtx &op_cg_ctx, const ObRawExpr &raw_expr,
   return OB_SUCCESS;
 }
 
+int ObExprUuid::generate_uuid(char *uuid)
+{
+  int ret = OB_SUCCESS;
+  unsigned char scratch[UuidCommon::BYTE_LENGTH];
+  if (OB_ISNULL(uuid)) { ret = OB_INVALID_ARGUMENT; }
+  else if (OB_FAIL(calc(scratch))) {}
+  else { ret = UuidCommon::bin2uuid(uuid, scratch); }
+  return ret;
+}
+
 int ObExprUuid::gen_server_uuid(char *server_uuid, const int64_t uuid_len)
 {
   int ret = OB_SUCCESS;

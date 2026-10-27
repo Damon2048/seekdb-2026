@@ -102,7 +102,7 @@ cc_library(
 
 cc_library(
     name = "ai_endpoint_resolver",
-    hdrs = ["api/query/ai/ob_ai_endpoint_resolver.h"],
+    hdrs = ["api/query/ai/ob_ai_endpoint_resolver.h", "api/query/ai/ai_column_context.h"],
     deps = ["//src/share:ai_endpoint_interface"],
     includes = ["api"],
     features = ["layering_check"],

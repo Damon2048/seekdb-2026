@@ -1,0 +1,57 @@
+CREATE TABLE q23_docs(id BIGINT PRIMARY KEY,content TEXT,tags JSON AI COLUMN(AI_COMPLETE('q23_text',content)) WITH(max_retries=2),emb VECTOR(4) AI COLUMN(AI_EMBED('q23_embed',content)) WITH(max_retries=1));
+INSERT INTO q23_docs(id,content) VALUES(1,'group-input');
+SELECT tags IS NULL AND emb IS NULL AS ok FROM q23_docs WHERE id=1;
+ok
+1
+SELECT tags IS NULL AND emb IS NULL AS ok FROM q23_docs WHERE id=1;
+ok
+1
+SELECT JSON_VALID(tags) AND JSON_UNQUOTE(JSON_EXTRACT(tags,'$.input')) LIKE '%Return only a valid JSON value%' AND l2_distance(emb,'[0,0,0,0]') IS NOT NULL AS ok FROM q23_docs WHERE id=1;
+ok
+1
+INSERT INTO q23_docs(id,content) VALUES(2,'recover'),(3,'fail');
+SELECT tags IS NOT NULL AND emb IS NOT NULL AS ok FROM q23_docs WHERE id=2;
+ok
+1
+SELECT tags IS NULL AND emb IS NULL AND JSON_UNQUOTE(JSON_EXTRACT(__ai_column_state,@q23_tags_path))='FAILED' AND JSON_UNQUOTE(JSON_EXTRACT(__ai_column_state,@q23_emb_path))='FAILED' AS ok FROM q23_docs WHERE id=3;
+ok
+1
+UPDATE q23_docs SET content='slow-old' WHERE id=1;
+UPDATE q23_docs SET content='new-body' WHERE id=1;
+SELECT JSON_UNQUOTE(JSON_EXTRACT(tags,'$.input')) LIKE 'new-body%' AND emb IS NOT NULL AS ok FROM q23_docs WHERE id=1;
+ok
+1
+UPDATE q23_docs SET content='slow-old deleted' WHERE id=1;
+DELETE FROM q23_docs WHERE id=1;
+SELECT COUNT(*)=0 AS ok FROM q23_docs WHERE id=1;
+ok
+1
+DROP TABLE q23_docs;
+CREATE TABLE q23_docs(id BIGINT PRIMARY KEY,content LONGTEXT,tags JSON AI COLUMN(AI_COMPLETE('q23_text',content)) WITH(max_retries=0),emb VECTOR(4) AI COLUMN(AI_EMBED('q23_embed',content)) WITH(max_retries=0),num INT AI COLUMN(AI_COMPLETE('q23_text',content)) WITH(max_retries=0),short_text VARCHAR(3) AI COLUMN(AI_COMPLETE('q23_text',content)) WITH(max_retries=0));
+INSERT INTO q23_docs(id,content) VALUES(1,'invalid-json'),(2,'bad-vector'),(3,'bad-number'),(4,'too-long'),(5,'bad-response');
+SELECT tags IS NULL AND JSON_UNQUOTE(JSON_EXTRACT(__ai_column_state,@q23_tags_path))='FAILED' AS ok FROM q23_docs WHERE id=1;
+ok
+1
+SELECT emb IS NULL AND JSON_UNQUOTE(JSON_EXTRACT(__ai_column_state,@q23_emb_path))='FAILED' AS ok FROM q23_docs WHERE id=2;
+ok
+1
+SELECT num IS NULL AND __ai_column_state LIKE '%FAILED%' AS ok FROM q23_docs WHERE id=3;
+ok
+1
+SELECT short_text IS NULL AND __ai_column_state LIKE '%FAILED%' AS ok FROM q23_docs WHERE id=4;
+ok
+1
+SELECT tags IS NULL AND emb IS NULL AND num IS NULL AND short_text IS NULL AS ok FROM q23_docs WHERE id=5;
+ok
+1
+DROP TABLE q23_docs;
+CREATE TABLE q23_docs(id BIGINT PRIMARY KEY,content TEXT,tags JSON AI COLUMN(AI_COMPLETE('q23_text',AI_PROMPT('prefix:{0}',content),JSON_OBJECT('temperature',0.2,'max_tokens',32))) WITH(max_retries=1));
+INSERT INTO q23_docs(id,content) VALUES(1,'lost-response');
+SELECT tags IS NULL AS ok FROM q23_docs;
+ok
+1
+ALTER TABLE q23_docs RETRY AI COLUMN tags WHERE status='FAILED';
+SELECT JSON_UNQUOTE(JSON_EXTRACT(tags,'$.input')) LIKE 'prefix:lost-response%' AS ok FROM q23_docs;
+ok
+1
+DROP TABLE q23_docs;

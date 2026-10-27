@@ -15,6 +15,7 @@
  */
 
 #define USING_LOG_PREFIX SQL_RESV
+#include "sql/resolver/ddl/ai_column_resolver.h"
 #include "sql/resolver/ddl/ob_create_table_resolver.h"
 #include "sql/resolver/dml/ob_select_resolver.h"
 #include "sql/resolver/ddl/ob_fts_index_builder_util.h"
@@ -893,6 +894,42 @@ int ObCreateTableResolver::resolve_table_elements(const ParseNode *node,
           if (OB_FAIL(column_name_set_.set_refactored(name_key))) {
           }
         }
+      }
+    }
+
+    // All columns are now known, including forward references and AI flags.
+    for (int64_t i = 0; OB_SUCC(ret) && i < node->num_child_; ++i) {
+      ParseNode *element = node->children_[i];
+      if (element != nullptr && element->type_ == T_COLUMN_DEFINITION && element->num_child_ == 5) {
+        ParseNode *name = element->children_[0]->children_[2];
+        ObColumnSchemaV2 *column = table_schema.get_column_schema(ObString(name->str_len_, name->str_value_));
+        if (OB_ISNULL(column)) { ret = OB_ERR_UNEXPECTED; }
+        else { ret = AiColumnResolver::resolve(params_, table_schema, *column, *element->children_[4]); }
+      }
+    }
+
+    const int64_t ai_source_column_count = table_schema.get_column_count();
+    bool has_ai_column = false;
+    for (int64_t i = 0; OB_SUCC(ret) && i < ai_source_column_count; ++i) {
+      const ObColumnSchemaV2 *source = table_schema.get_column_schema_by_idx(i);
+      if (source->is_ai_column()) {
+        has_ai_column = true;
+        ObColumnSchemaV2 stage;
+        if (OB_FAIL(AiColumnResolver::make_stage_column(*allocator_, *source, stage))) {}
+        else {
+          stage.set_column_id(gen_column_id());
+          ret = table_schema.add_column(stage);
+        }
+      }
+    }
+    if (OB_SUCC(ret) && has_ai_column) {
+      ObColumnSchemaV2 state;
+      if (table_schema.get_column_schema(AiColumnResolver::STATE_COLUMN) != nullptr) {
+        ret = OB_INVALID_ARGUMENT;
+      } else if (OB_FAIL(AiColumnResolver::make_state_column(state))) {}
+      else {
+        state.set_column_id(gen_column_id());
+        ret = table_schema.add_column(state);
       }
     }
 

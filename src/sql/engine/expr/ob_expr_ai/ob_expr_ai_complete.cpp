@@ -15,6 +15,7 @@
  */
 
 #define USING_LOG_PREFIX SQL_ENG
+#include "query/ai/ai_column_context.h"
 #include "ob_expr_ai_complete.h"
 #include "query/ai/ob_ai_endpoint_resolver.h"
 #include "share/rc/ob_server_runtime.h"
@@ -126,6 +127,14 @@ int ObExprAIComplete::eval_ai_complete(const ObExpr &expr,
       } else if (OB_FAIL(ObAIFuncPromptObjectUtils::replace_all_str_args_in_template(temp_allocator, prompt_object, prompt))) {
       }
     } else if (OB_FAIL(ObTextStringHelper::read_real_string_data(ctx.exec_ctx_, temp_allocator, *arg_prompt, expr.args_[1]->datum_meta_, expr.args_[1]->obj_meta_.has_lob_header(), prompt))) {
+    }
+
+    if (OB_SUCC(ret) && query::AiColumnExecutionGuard::active()
+        && query::AiColumnExecutionGuard::output_hint() != nullptr) {
+      ObSqlString augmented;
+      if (OB_FAIL(augmented.append(prompt))) {}
+      else if (OB_FAIL(augmented.append(query::AiColumnExecutionGuard::output_hint()))) {}
+      else { ret = ob_write_string(temp_allocator, augmented.string(), prompt); }
     }
 
     if (OB_SUCC(ret) && OB_NOT_NULL(arg_config) && !arg_config->is_null()) {

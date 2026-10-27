@@ -1,0 +1,40 @@
+CREATE TABLE q23_docs(id BIGINT PRIMARY KEY,content TEXT,tags JSON AI COLUMN(AI_COMPLETE('q23_text',CONCAT('分类: ',content))) WITH(sync_mode='async',max_retries=2));
+ALTER TABLE q23_docs ADD COLUMN emb VECTOR(4) AI COLUMN(AI_EMBED('q23_embed',content,4)) WITH(sync_mode='ASYNC',max_retries=0);
+SHOW CREATE TABLE q23_docs;
+Table	Create Table
+q23_docs	CREATE TABLE `q23_docs` (
+  `id` bigint(20) NOT NULL,
+  `content` text DEFAULT NULL,
+  `tags` json AI COLUMN (AI_COMPLETE('q23_text',CONCAT('分类: ',`content`))) WITH (sync_mode='async', max_retries=2),
+  `emb` VECTOR(4) AI COLUMN (AI_EMBED('q23_embed',`content`,4)) WITH (sync_mode='async', max_retries=0),
+  PRIMARY KEY (`id`)
+) ORGANIZATION INDEX DEFAULT CHARSET = utf8mb4 ROW_FORMAT = DYNAMIC COMPRESSION = 'zstd_1.3.8' BLOCK_SIZE = 16384 TABLET_SIZE = 134217728 PCTFREE = 0
+SHOW AI COLUMNS FROM q23_docs;
+Column_name	Result_type	Expression	Sync_mode	Max_retries	Definition
+tags	JSON	AI_COMPLETE('q23_text',CONCAT('分类: ',`content`))	async	2	{"dimension": 0, "sync_mode": "async", "expression": "AI_COMPLETE('q23_text',CONCAT('分类: ',`content`))", "stage_name": "<stage>", "max_retries": 2, "dependencies": [17]}
+emb	VECTOR(4)	AI_EMBED('q23_embed',`content`,4)	async	0	{"dimension": 4, "sync_mode": "async", "expression": "AI_EMBED('q23_embed',`content`,4)", "stage_name": "<stage>", "max_retries": 0, "dependencies": [17]}
+SELECT COUNT(*)=1 AS ok FROM oceanbase.__all_column c JOIN oceanbase.__all_table t ON c.table_id=t.table_id WHERE t.table_name='q23_docs' AND c.column_name='__ai_column_state' AND c.is_hidden=1;
+ok
+1
+CREATE TABLE q23_bad(id INT,tags JSON AI COLUMN(ABS(1)));
+ERROR HY000: Incorrect arguments to AI COLUMN definition
+CREATE TABLE q23_bad(id INT,tags JSON AI COLUMN(AI_COMPLETE('q23_text','x')) WITH(sync_mode='sync'));
+ERROR HY000: Incorrect arguments to AI COLUMN options
+CREATE TABLE q23_bad(id INT,tags JSON AI COLUMN(AI_COMPLETE('q23_text','x')) WITH(max_retries=-1));
+ERROR HY000: Incorrect arguments to AI COLUMN options
+CREATE TABLE q23_bad(id INT,emb VECTOR(4) AI COLUMN(AI_EMBED('q23_embed','x',3)));
+ERROR HY000: Incorrect arguments to AI COLUMN definition
+CREATE TABLE q23_bad(id INT,tags JSON AI COLUMN(AI_COMPLETE('q23_text',tags)));
+ERROR HY000: Incorrect arguments to AI COLUMN definition
+CREATE TABLE q23_bad(id INT,a JSON AI COLUMN(AI_COMPLETE('q23_text',b)),b JSON AI COLUMN(AI_COMPLETE('q23_text','x')));
+ERROR HY000: Incorrect arguments to AI COLUMN definition
+DROP TABLE q23_docs;
+DROP USER IF EXISTS q23_limited@'%';
+CREATE USER q23_limited@'%';
+GRANT CREATE ON test.* TO q23_limited@'%';
+CREATE TABLE q23_permission(id INT,tags JSON AI COLUMN(AI_COMPLETE('q23_text','x')));
+ERROR 42501: Access denied; you need (at least one of) the access ai model privilege(s) for this operation
+GRANT ACCESS AI MODEL ON *.* TO q23_limited@'%';
+CREATE TABLE q23_permission(id INT,tags JSON AI COLUMN(AI_COMPLETE('q23_text','x')));
+DROP TABLE q23_permission;
+DROP USER q23_limited@'%';

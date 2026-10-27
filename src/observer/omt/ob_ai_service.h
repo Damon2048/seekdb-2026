@@ -24,6 +24,7 @@
 #include "sql/privilege_check/ob_ai_model_priv_util.h"
 #include "share/ob_server_struct.h"
 #include "lib/worker.h"
+#include "share/ob_thread_pool.h"
 
 namespace oceanbase
 {
@@ -43,21 +44,23 @@ private:
   DISALLOW_COPY_AND_ASSIGN(ObAiServiceGuard);
 };
 
-class ObAiService
+class ObAiService : public share::ObThreadPool
 {
 public:
   ObAiService();
   virtual ~ObAiService();
   static int server_module_init(ObAiService* &ai_service);
   int init();
-  int start() { return OB_SUCCESS; }
-  void stop() {};
-  void wait() {};
+  int start() override { return share::ObThreadPool::start(); }
+  void stop() override { share::ObThreadPool::stop(); }
+  void wait() override { share::ObThreadPool::wait(); }
   void destroy();
 public:
   int get_ai_service_guard(ObAiServiceGuard &ai_service_guard);
 private:
+  void run1() override;
   bool is_inited_;
+  int64_t incarnation_;
   DISALLOW_COPY_AND_ASSIGN(ObAiService);
 };
 

@@ -16,6 +16,7 @@
 
 #define USING_LOG_PREFIX SQL_EXE
 
+#include "query/ai/ai_column_context.h"
 #include "config_bridge.h"
 #include "ob_sql_trans_control.h"
 #include "data_plane/tablelock/ob_table_lock.h"
@@ -652,6 +653,9 @@ int ObSqlTransControl::stmt_setup_snapshot_(ObSQLSessionInfo *session,
   int ret = OB_SUCCESS;
   ObConsistencyLevel cl = plan_ctx->get_consistency_level();
   ObTxReadSnapshot &snapshot = das_ctx.get_snapshot();
+  if (query::AiColumnExecutionGuard::read_snapshot() != nullptr) {
+    return snapshot.assign(*query::AiColumnExecutionGuard::read_snapshot());
+  }
   bool can_plain_insert = false;
   if (cl == ObConsistencyLevel::WEAK || cl == ObConsistencyLevel::FROZEN) {
     SCN snapshot_version = SCN::min_scn();

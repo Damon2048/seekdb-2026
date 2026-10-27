@@ -1,0 +1,29 @@
+let $q23_port=19124;
+--source test_suite/ai_function/include/ai_column_setup.inc
+CREATE TABLE q23_docs(id BIGINT PRIMARY KEY,content TEXT,emb VECTOR(4) AI COLUMN(AI_EMBED('q23_embed',content)) WITH(max_retries=0));
+--source test_suite/ai_function/include/ai_column_ids.inc
+INSERT INTO q23_docs(id,content) VALUES(1,'vector-one'),(2,'vector-two'),(3,NULL);
+let $wait_condition=SELECT COUNT(*)=3 FROM q23_docs WHERE JSON_UNQUOTE(JSON_EXTRACT(__ai_column_state,@q23_emb_path))='READY';
+--source include/wait_condition.inc
+SELECT COUNT(emb)=2 AS ok FROM q23_docs;
+CREATE VECTOR INDEX q23_vec ON q23_docs(emb) WITH(distance=l2,type=hnsw,lib=vsag);
+SET @q23_old=AI_EMBED('q23_embed','vector-one',4);
+SELECT id FROM q23_docs ORDER BY l2_distance(emb,@q23_old) APPROXIMATE LIMIT 1;
+BEGIN;
+UPDATE q23_docs SET content='rolled-back-vector' WHERE id=1;
+SELECT emb IS NULL AS ok FROM q23_docs WHERE id=1;
+ROLLBACK;
+SELECT l2_distance(emb,@q23_old)=0 AS ok FROM q23_docs WHERE id=1;
+SELECT id FROM q23_docs ORDER BY l2_distance(emb,@q23_old) APPROXIMATE LIMIT 1;
+--exec python3 $MYSQL_TEST_DIR/test_suite/ai_function/include/ai_column_mock.py --port 19124 --control '{"rules":[{"contains":"new-vector","delay":1}]}'
+UPDATE q23_docs SET content='new-vector' WHERE id=1;
+SELECT emb IS NULL AS ok FROM q23_docs WHERE id=1;
+SELECT COUNT(*)=0 AS ok FROM (SELECT id FROM q23_docs ORDER BY l2_distance(emb,@q23_old) APPROXIMATE LIMIT 10) q WHERE id=1;
+let $wait_condition=SELECT JSON_UNQUOTE(JSON_EXTRACT(__ai_column_state,@q23_emb_path))='READY' FROM q23_docs WHERE id=1;
+--source include/wait_condition.inc
+SELECT emb IS NOT NULL AND l2_distance(emb,@q23_old)>0 AS ok FROM q23_docs WHERE id=1;
+SET @q23_new=AI_EMBED('q23_embed','new-vector',4);
+SELECT id FROM q23_docs ORDER BY l2_distance(emb,@q23_new) APPROXIMATE LIMIT 1;
+DELETE FROM q23_docs WHERE id=1;
+SELECT COUNT(*)=0 AS ok FROM (SELECT id FROM q23_docs ORDER BY l2_distance(emb,@q23_new) APPROXIMATE LIMIT 10) q WHERE id=1;
+DROP TABLE q23_docs;

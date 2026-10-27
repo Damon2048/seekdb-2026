@@ -1,0 +1,73 @@
+CREATE TABLE q23_docs(id BIGINT PRIMARY KEY,`status` VARCHAR(20),content TEXT,tags JSON AI COLUMN(AI_COMPLETE('q23_text',content)) WITH(max_retries=0),emb VECTOR(4) AI COLUMN(AI_EMBED('q23_embed',content)) WITH(max_retries=0));
+INSERT INTO q23_docs(id,`status`,content) VALUES(1,'selected','ready');
+PREPARE q23_read FROM 'SELECT tags IS NOT NULL AS ok FROM q23_docs WHERE id=1';
+EXECUTE q23_read;
+ok
+1
+INSERT INTO q23_docs(id,`status`,content) VALUES(2,'other','pending');
+SET SESSION ai_column_strict_read=ON;
+EXECUTE q23_read;
+ERROR HY000: 'Reading an AI COLUMN containing rows that are not READY' is not supported for generated columns.
+SELECT id FROM q23_docs WHERE id=1;
+id
+1
+SELECT tags FROM q23_docs WHERE id=1;
+ERROR HY000: 'Reading an AI COLUMN containing rows that are not READY' is not supported for generated columns.
+SELECT tags FROM q23_docs WHERE id=-1;
+ERROR HY000: 'Reading an AI COLUMN containing rows that are not READY' is not supported for generated columns.
+SELECT tags FROM q23_docs WHERE 0;
+ERROR HY000: 'Reading an AI COLUMN containing rows that are not READY' is not supported for generated columns.
+UPDATE q23_docs SET `status`='bad' WHERE tags IS NOT NULL;
+ERROR HY000: 'Reading an AI COLUMN containing rows that are not READY' is not supported for generated columns.
+DELETE FROM q23_docs WHERE tags IS NOT NULL;
+ERROR HY000: 'Reading an AI COLUMN containing rows that are not READY' is not supported for generated columns.
+SET SESSION ai_column_strict_read=OFF;
+SET SESSION ai_column_strict_read=ON;
+SELECT COUNT(tags)=2 AS ok FROM q23_docs;
+ok
+1
+BEGIN;
+UPDATE q23_docs SET content='uncommitted input' WHERE id=1;
+SELECT tags FROM q23_docs WHERE id=2;
+ERROR HY000: 'Reading an AI COLUMN containing rows that are not READY' is not supported for generated columns.
+SELECT id FROM q23_docs WHERE id=2;
+id
+2
+ROLLBACK;
+SELECT COUNT(tags)=2 AS ok FROM q23_docs;
+ok
+1
+DEALLOCATE PREPARE q23_read;
+SET SESSION ai_column_strict_read=OFF;
+ALTER TABLE q23_docs RETRY AI COLUMN tags WHERE `status`='selected';
+SELECT emb IS NOT NULL AS ok FROM q23_docs WHERE id=1;
+ok
+1
+ALTER TABLE q23_docs RETRY AI COLUMN tags WHERE id=-1;
+ALTER TABLE q23_docs RETRY AI COLUMN tags WHERE status='FAILED';
+BEGIN;
+ALTER TABLE q23_docs RETRY AI COLUMN tags WHERE id=1;
+SELECT tags IS NULL AND emb IS NOT NULL AS ok FROM q23_docs WHERE id=1;
+ok
+1
+ROLLBACK;
+SELECT tags IS NOT NULL AND emb IS NOT NULL AS ok FROM q23_docs WHERE id=1;
+ok
+1
+ALTER TABLE q23_docs RETRY AI COLUMN content WHERE id=1;
+ERROR HY000: Invalid argument
+ALTER TABLE q23_docs RETRY AI COLUMN tags WHERE;
+ERROR 42000: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'WHERE' at line 1
+ALTER TABLE q23_docs RETRY AI COLUMN tags WHERE id=2;
+SET SESSION ai_column_strict_read=ON;
+SELECT COUNT(emb)=2 AS ok FROM q23_docs;
+ok
+1
+SELECT tags FROM q23_docs;
+ERROR HY000: 'Reading an AI COLUMN containing rows that are not READY' is not supported for generated columns.
+SET SESSION ai_column_strict_read=OFF;
+ALTER TABLE q23_docs RETRY AI COLUMN tags WHERE status='FAILED';
+SELECT COUNT(tags)=2 AS ok FROM q23_docs;
+ok
+1
+DROP TABLE q23_docs;

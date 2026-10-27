@@ -15,6 +15,7 @@
  */
 
 #define USING_LOG_PREFIX SQL_RESV
+#include "sql/resolver/ddl/ai_column_resolver.h"
 #include "config_bridge.h"
 #include "sql/resolver/ddl/ob_alter_table_resolver.h"
 #include "sql/resolver/expr/ob_raw_expr_part_expr_checker.h"
@@ -3458,6 +3459,23 @@ int ObAlterTableResolver::resolve_add_column(const ParseNode &node, ObColumnName
           if (OB_FAIL(alter_table_stmt->add_column(alter_column_schema))) {
           } else if (FALSE_IT(alter_table_stmt->set_sql_mode(session_info_->get_sql_mode()))) {
           }
+          if (OB_SUCC(ret) && alter_column_schema.is_ai_column()) {
+            AlterColumnSchema stage, state;
+            if (OB_FAIL(AiColumnResolver::make_stage_column(*allocator_, alter_column_schema, stage))) {}
+            else {
+              stage.alter_type_ = OB_DDL_ADD_COLUMN;
+              ret = alter_table_stmt->add_column(stage);
+            }
+            if (OB_SUCC(ret)
+                && table_schema_->get_column_schema(AiColumnResolver::STATE_COLUMN) == nullptr
+                && alter_table_stmt->get_alter_table_schema().get_column_schema(AiColumnResolver::STATE_COLUMN) == nullptr) {
+              if (OB_FAIL(AiColumnResolver::make_state_column(state))) {}
+              else {
+                state.alter_type_ = OB_DDL_ADD_COLUMN;
+                ret = alter_table_stmt->add_column(state);
+              }
+            }
+          }
         }
       }
     }
@@ -3531,6 +3549,14 @@ int ObAlterTableResolver::resolve_alter_table_column_definition(AlterColumnSchem
               allow_has_default))) {
   } else { // add column level constraint
     add_or_modify_check_cst_times_ += alter_table_schema.get_constraint_count() - cst_cnt;
+  }
+  if (OB_SUCC(ret) && node->num_child_ == 5) {
+    for (int64_t i = 0; OB_SUCC(ret) && i < resolved_cols.count(); ++i) {
+      if (tmp_table_schema.get_column_schema(resolved_cols.at(i)->get_column_id()) == nullptr) {
+        ret = tmp_table_schema.add_column(*resolved_cols.at(i));
+      }
+    }
+    if (OB_SUCC(ret)) { ret = AiColumnResolver::resolve(params_, tmp_table_schema, column, *node->children_[4]); }
   }
   // else if (OB_FAIL(process_default_value(stat, column))) {
   //   SQL_RESV_LOG(WARN, "failed to set default value", K(ret));
@@ -4029,6 +4055,11 @@ int ObAlterTableResolver::resolve_modify_column(const ParseNode &node,
                            table_schema_->get_table_name_str().length(),
                            table_schema_->get_table_name_str().ptr());
           }
+        } else if (origin_col_schema->is_ai_column() != (node.children_[i]->num_child_ == 5)) {
+          // Changing a normal column into an AI column requires new hidden
+          // storage; dropping an AI definition must not leave an unowned rule.
+          ret = OB_NOT_SUPPORTED;
+          LOG_USER_ERROR(OB_NOT_SUPPORTED, "Changing AI COLUMN ownership with MODIFY; use ADD COLUMN");
         } else {
           //alter column's generated column flag should be parsed by itself,
           // So need to clear the generated column flag that was previously copied

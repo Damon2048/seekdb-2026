@@ -15,6 +15,7 @@
  */
 
 #define USING_LOG_PREFIX SQL_ENG
+#include "query/ai/ai_column_context.h"
 #include "ob_ai_func_client.h"
 
 namespace oceanbase 
@@ -30,7 +31,7 @@ ObAIFuncClient::ObAIFuncClient()
 {
   is_finished_.store(false);
   abs_timeout_ts_ = 0;
-  max_retry_times_ = 3;  // default retry 3 times
+  max_retry_times_ = query::AiColumnExecutionGuard::active() ? 0 : 3;  // default retry 3 times
   timeout_sec_ = 60; // default timeout 1 minute
 }
 

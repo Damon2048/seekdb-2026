@@ -807,6 +807,9 @@ int ObLoadDataResolver::resolve_field_node(const ParseNode &node, const ObNameCa
                                         false))) {
    } else if (OB_ISNULL(col_schema)) {
      ret = OB_ERR_UNEXPECTED;
+   } else if (col_schema->is_ai_column() || col_schema->is_ai_state_column()) {
+     ret = OB_ERR_UNSUPPORTED_ACTION_ON_GENERATED_COLUMN;
+     LOG_USER_ERROR(OB_ERR_UNSUPPORTED_ACTION_ON_GENERATED_COLUMN, "Assigning an AI COLUMN");
    } else {
     ObIArray<ObLoadDataStmt::FieldOrVarStruct> &field_or_var_list = load_stmt.get_field_or_var_list();
     ObLoadDataStmt::FieldOrVarStruct tmp_struct;
@@ -865,7 +868,7 @@ int ObLoadDataResolver::resolve_empty_field_or_var_list_node(ObLoadDataStmt &loa
     while (OB_SUCC(ret) && OB_SUCC(iter.next(column_schema))) {
       if (OB_ISNULL(column_schema)) {
         ret = OB_ERR_UNEXPECTED;
-      } else if (!column_schema->is_hidden()
+      } else if (!column_schema->is_hidden() && !column_schema->is_ai_column()
                  && !column_schema->is_invisible_column()) {
         ObLoadDataStmt::FieldOrVarStruct tmp_struct;
         if (column_schema->is_virtual_generated_column()) {
@@ -1054,6 +1057,9 @@ int ObLoadDataResolver::resolve_each_set_node(const ParseNode &node, const ObNam
     } else if (OB_FAIL(build_column_ref_expr(q_name, raw_expr))) {
     } else if (OB_ISNULL(ref_expr = static_cast<ObColumnRefRawExpr*>(raw_expr))){
       ret = OB_ERR_UNEXPECTED;
+    } else if (ref_expr->get_column_flags() & (AI_COLUMN_FLAG | AI_COLUMN_STATE_FLAG)) {
+      ret = OB_ERR_UNSUPPORTED_ACTION_ON_GENERATED_COLUMN;
+      LOG_USER_ERROR(OB_ERR_UNSUPPORTED_ACTION_ON_GENERATED_COLUMN, "Assigning an AI COLUMN");
     } else if (ref_expr->is_generated_column()) {
       ret = OB_NON_DEFAULT_VALUE_FOR_GENERATED_COLUMN;
       const ObString &column_name = ref_expr->get_column_name();

@@ -15,6 +15,7 @@
  */
 
 #define USING_LOG_PREFIX SQL_RESV
+#include "query/ai/ai_column_context.h"
 #include "config_bridge.h"
 #include "ob_dml_resolver.h"
 #include "sql/resolver/dml/ob_view_table_resolver.h"
@@ -1833,6 +1834,11 @@ int ObDMLResolver::resolve_basic_column_item(const TableItem &table_item,
                                              ObDMLStmt *stmt /* = NULL */)
 {
   int ret = OB_SUCCESS;
+  const bool ai_user_reference = !include_hidden && !query::AiColumnExecutionGuard::active()
+      && (!params_.ai_column_retry_ || current_scope_ == T_WHERE_SCOPE);
+  include_hidden = include_hidden || query::AiColumnExecutionGuard::active()
+      || (params_.ai_column_retry_ && current_scope_ == T_UPDATE_SCOPE)
+      || column_name == ObString("__ai_column_state");
   ObColumnRefRawExpr *col_expr = NULL;
   ObSchemaGetterGuard *schema_guard = NULL;
   ColumnItem column_item;
@@ -1958,6 +1964,18 @@ int ObDMLResolver::resolve_basic_column_item(const TableItem &table_item,
       } else {
         col_item = stmt->get_column_item(stmt->get_column_size() - 1);
       }
+    }
+  }
+  if (OB_SUCC(ret) && ai_user_reference && col_item != nullptr
+      && (col_item->expr_->get_column_flags() & AI_COLUMN_FLAG) && stmt->get_query_ctx() != nullptr) {
+    auto &ids = stmt->get_query_ctx()->ai_column_read_ids_;
+    bool found = false;
+    for (int64_t i = 0; !found && i + 1 < ids.count(); i += 2) {
+      found = ids.at(i) == table_item.ref_id_ && ids.at(i + 1) == col_item->column_id_;
+    }
+    if (!found) {
+      if (OB_FAIL(ids.push_back(table_item.ref_id_))) {}
+      else { ret = ids.push_back(col_item->column_id_); }
     }
   }
   return ret;

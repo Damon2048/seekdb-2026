@@ -1,0 +1,42 @@
+let $q23_port=19120;
+--source test_suite/ai_function/include/ai_column_setup.inc
+CREATE TABLE q23_docs(id BIGINT PRIMARY KEY,content TEXT,tags JSON AI COLUMN(AI_COMPLETE('q23_text',CONCAT('分类: ',content))) WITH(sync_mode='async',max_retries=2));
+ALTER TABLE q23_docs ADD COLUMN emb VECTOR(4) AI COLUMN(AI_EMBED('q23_embed',content,4)) WITH(sync_mode='ASYNC',max_retries=0);
+--replace_regex /__ai_stage_[0-9a-f-]+/<stage>/
+SHOW CREATE TABLE q23_docs;
+--replace_regex /__ai_stage_[0-9a-f-]+/<stage>/
+SHOW AI COLUMNS FROM q23_docs;
+SELECT COUNT(*)=1 AS ok FROM oceanbase.__all_column c JOIN oceanbase.__all_table t ON c.table_id=t.table_id WHERE t.table_name='q23_docs' AND c.column_name='__ai_column_state' AND c.is_hidden=1;
+--error 1210
+CREATE TABLE q23_bad(id INT,tags JSON AI COLUMN(ABS(1)));
+--error 1210
+CREATE TABLE q23_bad(id INT,tags JSON AI COLUMN(AI_COMPLETE('q23_text','x')) WITH(sync_mode='sync'));
+--error 1210
+CREATE TABLE q23_bad(id INT,tags JSON AI COLUMN(AI_COMPLETE('q23_text','x')) WITH(max_retries=-1));
+--error 1210
+CREATE TABLE q23_bad(id INT,emb VECTOR(4) AI COLUMN(AI_EMBED('q23_embed','x',3)));
+--error 1210
+CREATE TABLE q23_bad(id INT,tags JSON AI COLUMN(AI_COMPLETE('q23_text',tags)));
+--error 1210
+CREATE TABLE q23_bad(id INT,a JSON AI COLUMN(AI_COMPLETE('q23_text',b)),b JSON AI COLUMN(AI_COMPLETE('q23_text','x')));
+DROP TABLE q23_docs;
+--disable_warnings
+DROP USER IF EXISTS q23_limited@'%';
+--enable_warnings
+CREATE USER q23_limited@'%';
+GRANT CREATE ON test.* TO q23_limited@'%';
+--disable_query_log
+let $q23_sql_port=`SELECT @@port`;
+--enable_query_log
+connect (q23_limited,127.0.0.1,q23_limited,,test,$q23_sql_port);
+connection q23_limited;
+--error 1227
+CREATE TABLE q23_permission(id INT,tags JSON AI COLUMN(AI_COMPLETE('q23_text','x')));
+connection default;
+GRANT ACCESS AI MODEL ON *.* TO q23_limited@'%';
+connection q23_limited;
+CREATE TABLE q23_permission(id INT,tags JSON AI COLUMN(AI_COMPLETE('q23_text','x')));
+connection default;
+disconnect q23_limited;
+DROP TABLE q23_permission;
+DROP USER q23_limited@'%';

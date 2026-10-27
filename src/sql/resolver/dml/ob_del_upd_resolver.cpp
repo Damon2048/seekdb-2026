@@ -15,6 +15,7 @@
  */
 
 #define USING_LOG_PREFIX SQL_RESV
+#include "query/ai/ai_column_context.h"
 #include "ob_del_upd_resolver.h"
 #include "sql/resolver/dml/ob_default_value_utils.h"
 #include "sql/resolver/dml/ob_update_stmt.h"
@@ -128,8 +129,12 @@ int ObDelUpdResolver::resolve_assignments(const ParseNode &parse_node,
         assignment.column_expr_ = column->expr_;
         ObRawExpr *expr = value_list.at(i);
         bool is_generated_column = true;
-        // Mysql only allows updating generated columns to their default value
-        if (OB_FAIL(check_basic_column_generated(ref_expr, stmt, is_generated_column))) {
+        // Maintenance connections are internal; business SQL cannot assign AI outputs.
+        if ((ref_expr->get_column_flags() & (AI_COLUMN_FLAG | AI_COLUMN_STATE_FLAG))
+            && !query::AiColumnExecutionGuard::active() && !params_.ai_column_retry_) {
+          ret = OB_ERR_UNSUPPORTED_ACTION_ON_GENERATED_COLUMN;
+          LOG_USER_ERROR(OB_ERR_UNSUPPORTED_ACTION_ON_GENERATED_COLUMN, "Assigning an AI COLUMN");
+        } else if (OB_FAIL(check_basic_column_generated(ref_expr, stmt, is_generated_column))) {
         } else {
           if (T_DEFAULT == expr->get_expr_type()) {
             ObDefaultValueUtils utils(stmt, &params_, this);
@@ -498,6 +503,9 @@ int ObDelUpdResolver::resolve_additional_assignments(ObIArray<ObTableAssignment>
     ret = OB_ERR_UNEXPECTED;
     LOG_WARN("invalid input scope", K(scope));
   }
+  if (OB_SUCC(ret) && !query::AiColumnExecutionGuard::active() && !params_.ai_column_retry_) {
+    ret = resolve_ai_invalidation(assigns);
+  }
   for (int64_t i = 0; OB_SUCC(ret) && i < assigns.count(); ++i) {
     if (OB_ISNULL(schema_checker_) ||
         OB_ISNULL(schema_guard = schema_checker_->get_schema_guard()) ||
@@ -728,6 +736,9 @@ int ObDelUpdResolver::check_need_assignment(const common::ObIArray<ObAssignment>
         need_assign = true;
       }
     }
+  } else if (column.is_on_update_current_timestamp()
+      && (query::AiColumnExecutionGuard::active() || params_.ai_column_retry_)) {
+    // Queue bookkeeping and result publication must not change business timestamps.
   } else if (column.is_on_update_current_timestamp() || before_update_row_trigger_exist) {
     if (column.get_column_id() == OB_HIDDEN_PK_INCREMENT_COLUMN_ID) {
       // for heap_table the hidden_pk should not be updated
@@ -2170,6 +2181,10 @@ int ObDelUpdResolver::resolve_insert_columns(const ParseNode *node,
       } else if (!session_info_->get_ddl_info().is_ddl() && OB_HIDDEN_SESS_CREATE_TIME_COLUMN_ID == column_expr->get_column_id()) {
         ret = OB_NOT_SUPPORTED;
         LOG_USER_ERROR(OB_NOT_SUPPORTED, "specify __sess_create_time value");
+      } else if ((column_expr->get_column_flags() & (AI_COLUMN_FLAG | AI_COLUMN_STATE_FLAG))
+                 && !query::AiColumnExecutionGuard::active() && !params_.ai_column_retry_) {
+        ret = OB_ERR_UNSUPPORTED_ACTION_ON_GENERATED_COLUMN;
+        LOG_USER_ERROR(OB_ERR_UNSUPPORTED_ACTION_ON_GENERATED_COLUMN, "Assigning an AI COLUMN");
       } else if (OB_FAIL(mock_values_column_ref(column_expr))) {
       }
     }//end for
@@ -2199,6 +2214,8 @@ int ObDelUpdResolver::resolve_insert_columns(const ParseNode *node,
           ret = OB_ERR_FIELD_SPECIFIED_TWICE;
           ObCStringHelper helper;
           LOG_USER_ERROR(OB_ERR_FIELD_SPECIFIED_TWICE, helper.convert(column_items.at(i).column_name_));
+        } else if (column_items.at(i).expr_->get_column_flags() & AI_COLUMN_FLAG) {
+          // Implicit INSERT column lists contain business input columns only.
         } else if (OB_FAIL(mock_values_column_ref(column_items.at(i).expr_))) {
         }
       }

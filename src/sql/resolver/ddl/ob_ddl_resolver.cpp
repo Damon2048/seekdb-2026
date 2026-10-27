@@ -15,6 +15,7 @@
  */
 
 #define USING_LOG_PREFIX SQL_RESV
+#include "sql/resolver/ddl/ai_column_resolver.h"
 #include "config_bridge.h"
 #include "ob_ddl_resolver.h"
 #include "data_plane/blocksstable/ob_index_block_util.h"
@@ -1873,6 +1874,21 @@ int ObDDLResolver::resolve_column_definition(ObColumnSchemaV2 &column,
         if (OB_FAIL(resolve_collection_column(type_node, column))) {
         }
       }
+    }
+  }
+  if (OB_SUCC(ret) && node->num_child_ == 5) {
+    const ParseNode *definition = node->children_[4];
+    share::AiColumnInfo info;
+    ObString encoded;
+    if (OB_ISNULL(definition) || definition->type_ != T_AI_COLUMN
+        || definition->num_child_ != 2 || OB_ISNULL(definition->children_[0])) {
+      ret = OB_INVALID_ARGUMENT;
+    } else if (OB_FAIL(AiColumnResolver::parse_options(definition->children_[1], info.max_retries_))) {
+    } else {
+      info.expression_ = ObString(definition->children_[0]->str_len_, definition->children_[0]->str_value_);
+      column.add_column_flag(AI_COLUMN_FLAG);
+      if (OB_FAIL(info.encode(*allocator_, encoded))) {}
+      else { ret = column.set_ai_column_info(encoded); }
     }
   }
   if (OB_SUCC(ret) && GEN_COLUMN_DEFINITION_NUM_CHILD == node->num_child_) {

@@ -1,0 +1,86 @@
+let $q23_port=19121;
+--source test_suite/ai_function/include/ai_column_setup.inc
+CREATE TABLE q23_docs(id BIGINT PRIMARY KEY,title VARCHAR(100),content TEXT,tags JSON AI COLUMN(AI_COMPLETE('q23_text',content)) WITH(max_retries=0));
+--source test_suite/ai_function/include/ai_column_ids.inc
+BEGIN;
+INSERT INTO q23_docs(id,content) VALUES(1,'rollback-input'),(2,'rollback-input-two');
+SELECT COUNT(*)=2 AND COUNT(tags)=0 AS ok FROM q23_docs;
+--sleep 0.3
+ROLLBACK;
+SELECT COUNT(*)=0 AS ok FROM q23_docs;
+--exec python3 $MYSQL_TEST_DIR/test_suite/ai_function/include/ai_column_mock.py --port 19121 --assert-calls 0
+BEGIN;
+INSERT INTO q23_docs(id,content) VALUES(1,'Café'),(2,'second'),(3,'third');
+--sleep 0.3
+--exec python3 $MYSQL_TEST_DIR/test_suite/ai_function/include/ai_column_mock.py --port 19121 --assert-calls 0
+COMMIT;
+let $wait_condition=SELECT COUNT(*)=3 FROM q23_docs WHERE JSON_UNQUOTE(JSON_EXTRACT(__ai_column_state,@q23_tags_path))='READY';
+--source include/wait_condition.inc
+SELECT COUNT(*)=3 AND COUNT(tags)=3 AS ok FROM q23_docs;
+UPDATE q23_docs SET title='unrelated';
+UPDATE q23_docs SET content=content WHERE id=2;
+--sleep 0.3
+--exec python3 $MYSQL_TEST_DIR/test_suite/ai_function/include/ai_column_mock.py --port 19121 --assert-calls 3
+UPDATE q23_docs SET content='CAFE' WHERE id=1;
+let $wait_condition=SELECT JSON_UNQUOTE(JSON_EXTRACT(__ai_column_state,@q23_tags_path))='READY' FROM q23_docs WHERE id=1;
+--source include/wait_condition.inc
+SELECT JSON_UNQUOTE(JSON_EXTRACT(tags,'$.input')) LIKE 'CAFE%' AS ok FROM q23_docs WHERE id=1;
+UPDATE q23_docs SET id=4 WHERE id=3;
+let $wait_condition=SELECT JSON_UNQUOTE(JSON_EXTRACT(__ai_column_state,@q23_tags_path))='READY' FROM q23_docs WHERE id=4;
+--source include/wait_condition.inc
+--exec python3 $MYSQL_TEST_DIR/test_suite/ai_function/include/ai_column_mock.py --port 19121 --assert-calls 5
+BEGIN;
+UPDATE q23_docs SET content='rollback-update' WHERE id=1;
+SELECT tags IS NULL AS ok FROM q23_docs WHERE id=1;
+ROLLBACK;
+SELECT JSON_UNQUOTE(JSON_EXTRACT(tags,'$.input')) LIKE 'CAFE%' AS ok FROM q23_docs WHERE id=1;
+--sleep 0.3
+--exec python3 $MYSQL_TEST_DIR/test_suite/ai_function/include/ai_column_mock.py --port 19121 --assert-calls 5
+--error 3106
+UPDATE q23_docs SET tags=JSON_OBJECT();
+--error 3106
+INSERT INTO q23_docs(id,content,tags) VALUES(5,'x',NULL);
+INSERT INTO q23_docs VALUES(6,'implicit','implicit input');
+let $wait_condition=SELECT JSON_UNQUOTE(JSON_EXTRACT(__ai_column_state,@q23_tags_path))='READY' FROM q23_docs WHERE id=6;
+--source include/wait_condition.inc
+DELETE FROM q23_docs;
+SELECT COUNT(*)=0 AS ok FROM q23_docs;
+DROP TABLE q23_docs;
+--exec python3 $MYSQL_TEST_DIR/test_suite/ai_function/include/ai_column_mock.py --port 19121 --control '{"reset":true,"rules":[]}'
+CREATE TABLE q23_docs(id INT PRIMARY KEY,content TEXT,title VARCHAR(20),updated TIMESTAMP(6) DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),tags JSON AI COLUMN(AI_COMPLETE('q23_text',CONCAT(content,'@',updated))) WITH(max_retries=0));
+--source test_suite/ai_function/include/ai_column_ids.inc
+INSERT INTO q23_docs(id,content) VALUES(1,'timestamp');
+SET @q23_updated=(SELECT updated FROM q23_docs WHERE id=1);
+let $wait_condition=SELECT JSON_UNQUOTE(JSON_EXTRACT(__ai_column_state,@q23_tags_path))='READY' FROM q23_docs WHERE id=1;
+--source include/wait_condition.inc
+SELECT updated=@q23_updated AS ok FROM q23_docs WHERE id=1;
+UPDATE q23_docs SET content=content WHERE id=1;
+--sleep 0.2
+SELECT updated=@q23_updated AND tags IS NOT NULL AS ok FROM q23_docs WHERE id=1;
+--exec python3 $MYSQL_TEST_DIR/test_suite/ai_function/include/ai_column_mock.py --port 19121 --assert-calls 1
+UPDATE q23_docs SET title='changed' WHERE id=1;
+SET @q23_new_updated=(SELECT updated FROM q23_docs WHERE id=1);
+let $wait_condition=SELECT JSON_UNQUOTE(JSON_EXTRACT(__ai_column_state,@q23_tags_path))='READY' FROM q23_docs WHERE id=1;
+--source include/wait_condition.inc
+SELECT updated=@q23_new_updated AND updated<>@q23_updated AND JSON_UNQUOTE(JSON_EXTRACT(tags,'$.input')) LIKE CONCAT('timestamp@',updated,'%') AS ok FROM q23_docs WHERE id=1;
+--exec python3 $MYSQL_TEST_DIR/test_suite/ai_function/include/ai_column_mock.py --port 19121 --assert-calls 2
+DROP TABLE q23_docs;
+CREATE TABLE q23_docs(id INT PRIMARY KEY,content TEXT);
+INSERT INTO q23_docs VALUES(1,'existing row');
+ALTER TABLE q23_docs ADD tags JSON AI COLUMN(AI_COMPLETE('q23_text',content));
+--source test_suite/ai_function/include/ai_column_ids.inc
+let $wait_condition=SELECT JSON_UNQUOTE(JSON_EXTRACT(__ai_column_state,@q23_tags_path))='READY' FROM q23_docs WHERE id=1;
+--source include/wait_condition.inc
+SELECT JSON_UNQUOTE(JSON_EXTRACT(tags,'$.input')) LIKE 'existing row%' AS ok FROM q23_docs;
+ALTER TABLE q23_docs MODIFY tags JSON AI COLUMN(AI_COMPLETE('q23_text',CONCAT('new:',content)));
+--disable_query_log
+SET @q23_input_path='$.input';
+--enable_query_log
+let $wait_condition=SELECT JSON_UNQUOTE(JSON_EXTRACT(tags,@q23_input_path)) LIKE 'new:existing row%' FROM q23_docs WHERE id=1;
+--source include/wait_condition.inc
+SELECT JSON_UNQUOTE(JSON_EXTRACT(__ai_column_state,@q23_tags_path))='READY' AS ok FROM q23_docs;
+--error 1235
+ALTER TABLE q23_docs MODIFY tags JSON;
+--error 1235
+ALTER TABLE q23_docs MODIFY content JSON AI COLUMN(AI_COMPLETE('q23_text','x'));
+DROP TABLE q23_docs;

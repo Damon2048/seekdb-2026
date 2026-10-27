@@ -1,6 +1,9 @@
 """Native public/private header ownership for the Share module."""
 
 SHARE_PUBLIC_HEADER_ROOTS = [
+    "ob_tenant_role_transition_service.h",
+    "resource/ob_server_resource.h",
+    "ai_service/ai_column_info.h",
     "aggregate/ob_pushdown_aggregate_protocol.h",
     "ai_service/ob_ai_service_struct.h",
     "allocator/ob_reserve_arena.h",
@@ -307,7 +310,6 @@ SHARE_INTERFACE_CLOSURE_HEADERS = [
     "redolog/ob_log_definition.h",
     "redolog/ob_log_file_group.h",
     "redolog/ob_log_policy.h",
-    "resource/ob_server_resource.h",
     "resource_limit_calculator/ob_resource_commmon.h",
     "resource_limit_calculator/ob_resource_limit_calculator_def.h",
     "schema/ob_ai_model_mgr.h",
