@@ -1,0 +1,73 @@
+DROP DATABASE IF EXISTS q3_fts_regression;
+CREATE DATABASE q3_fts_regression;
+USE q3_fts_regression;
+SET NAMES utf8mb4;
+SELECT TOKENIZE('数据库数据库，全文索引和检索。上海市长江大桥', 'ik', '[{"output":"all"}]') AS tokens;
+tokens
+{"tokens": [{"长江大桥": 1}, {"和": 1}, {"数据库": 2}, {"上海市": 1}, {"全文索引": 1}, {"检索": 1}], "doc_len": 7}
+SELECT TOKENIZE('中华人民共和国人民大会堂', 'ik', '[{"output":"all"},{"additional_args":[{"ik_mode":"smart"}]}]') AS tokens;
+tokens
+{"tokens": [{"人民大会堂": 1}, {"中华人民共和国": 1}], "doc_len": 2}
+SELECT TOKENIZE('中华人民共和国人民大会堂', 'ik', '[{"output":"all"},{"additional_args":[{"ik_mode":"max_word"}]}]') AS tokens;
+tokens
+{"tokens": [{"大会": 1}, {"人民大会堂": 1}, {"大会堂": 1}, {"共和国": 1}, {"人民大会": 1}, {"人民共和国": 1}, {"中华人民": 1}, {"共和": 1}, {"会堂": 1}, {"中华": 1}, {"中华人民共和国": 1}, {"国人": 1}, {"华人": 1}, {"人民": 2}], "doc_len": 15}
+SELECT TOKENIZE('ＡＢＣ ABC abc １２３ 123个 十二万公里 日本語 한글 😀', 'ik', '[{"output":"all"}]') AS tokens;
+tokens
+{"tokens": [{"公里": 1}, {"123个": 1}, {"十二万": 1}, {"한": 1}, {"語": 1}, {"글": 1}, {"１２３": 1}, {"abc": 2}, {"ａｂｃ": 1}, {"日本": 1}], "doc_len": 11}
+SELECT TOKENIZE('Hello HELLO hello, world WORLD! The a 123 ab_cd foo-bar', 'beng', '[{"output":"all"}]') AS tokens;
+tokens
+{"tokens": [{"123": 1}, {"bar": 1}, {"world": 2}, {"hello": 3}, {"foo": 1}], "doc_len": 8}
+SELECT TOKENIZE('Café CAFE café CAFe İstanbul Iİıi Straße', 'ngram', '[{"output":"all"}]') AS tokens;
+tokens
+{"tokens": [{"st": 2}, {"is": 1}, {"af": 4}, {"ca": 4}, {"ße": 1}, {"tr": 1}, {"ta": 1}, {"ıi": 3}, {"nb": 1}, {"an": 1}, {"ul": 1}, {"aß": 1}, {"bu": 1}, {"fe": 4}, {"ra": 1}], "doc_len": 27}
+SELECT TOKENIZE('Café CAFE café CAFe database DATABASE', 'space', '[{"output":"all"}]') AS tokens;
+tokens
+{"tokens": [{"cafe": 4}, {"database": 2}], "doc_len": 6}
+complete_output_digest
+331c371bb502e28942a528718f502e649f094bb131d02dce2b906259d77abf71
+complete_output_digest
+0cfb87f9feaf299656bc0646eaee1eb336118e34f1f6a8d0e4a42bc75c85e61f
+SELECT TOKENIZE('', 'ik'), TOKENIZE('', 'beng');
+TOKENIZE('', 'ik')	TOKENIZE('', 'beng')
+[]	[]
+CREATE TABLE docs(id INT PRIMARY KEY,body TEXT) CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+INSERT INTO docs VALUES (1,'数据库数据库 全文检索 database database'),(2,'数据库 全文索引 research'),(3,'其他内容 other content'),(4,NULL),(5,'数据库 database research research');
+CREATE FULLTEXT INDEX ik_body ON docs(body) WITH PARSER ik;
+SELECT id, ROUND(MATCH(body) AGAINST('数据库 全文' IN NATURAL LANGUAGE MODE),12) AS score FROM docs WHERE MATCH(body) AGAINST('数据库 全文' IN NATURAL LANGUAGE MODE) ORDER BY score DESC,id;
+id	score
+1	1.700882114896
+2	0.350318471338
+5	0.331325301205
+SELECT id FROM docs WHERE MATCH(body) AGAINST('+数据库 -research' IN BOOLEAN MODE) ORDER BY id;
+id
+1
+SELECT id FROM docs WHERE MATCH(body) AGAINST('数据库 database' IN NATURAL LANGUAGE MODE) ORDER BY MATCH(body) AGAINST('数据库 database' IN NATURAL LANGUAGE MODE) DESC,id LIMIT 2;
+id
+1
+5
+UPDATE docs SET body='数据库全文索引 database database' WHERE id=3;
+DELETE FROM docs WHERE id=1;
+INSERT INTO docs VALUES (6,'全文索引 数据库 DATABASE research');
+SELECT id, ROUND(MATCH(body) AGAINST('数据库 database' IN NATURAL LANGUAGE MODE),12) AS score FROM docs WHERE MATCH(body) AGAINST('数据库 database' IN NATURAL LANGUAGE MODE) ORDER BY score DESC,id;
+id	score
+3	0.744859135791
+5	0.662650602410
+6	0.662650602410
+2	0.350318471338
+CREATE TABLE english_docs(id INT PRIMARY KEY,body TEXT) CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+INSERT INTO english_docs VALUES (1,'Database DATABASE database search'),(2,'database research'),(3,'Search SEARCH engine'),(4,'the a an to'),(5,'Other text');
+CREATE FULLTEXT INDEX beng_body ON english_docs(body) WITH PARSER beng;
+SELECT id, ROUND(MATCH(body) AGAINST('DATABASE search' IN NATURAL LANGUAGE MODE),12) AS score FROM english_docs WHERE MATCH(body) AGAINST('DATABASE search' IN NATURAL LANGUAGE MODE) ORDER BY score DESC,id;
+id	score
+1	1.052680274162
+3	0.576061416783
+2	0.500161432815
+UPDATE english_docs SET body='Database database searchable' WHERE id=5;
+DELETE FROM english_docs WHERE id=1;
+SELECT id, ROUND(MATCH(body) AGAINST('database search' IN NATURAL LANGUAGE MODE),12) AS score FROM english_docs WHERE MATCH(body) AGAINST('database search' IN NATURAL LANGUAGE MODE) ORDER BY score DESC,id;
+id	score
+3	1.880892634296
+5	0.576061416783
+2	0.500161432815
+DROP DATABASE q3_fts_regression;
+USE test;

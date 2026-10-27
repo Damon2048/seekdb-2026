@@ -1,0 +1,196 @@
+/*
+ * Copyright (c) 2026 OceanBase.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include <gtest/gtest.h>
+#include <chrono>
+#include <cstdio>
+#include <string>
+#include "storage/fts/ik/ob_ik_char_util.h"
+#include "storage/fts/ik/ob_ik_processor.h"
+#include "storage/fts/ob_fts_parser_property.h"
+#include "storage/fts/ob_fts_stop_word.h"
+
+using namespace oceanbase::common;
+using namespace oceanbase::storage;
+
+namespace {
+ObObjMeta word_meta(ObCollationType collation)
+{
+  ObObjMeta meta;
+  meta.set_varchar();
+  meta.set_collation_type(collation);
+  return meta;
+}
+}
+
+TEST(FtsHotPaths, unicode_classification_boundaries_and_collations)
+{
+  using Type = ObFTCharUtil::CharType;
+  struct Example { const char *text_; Type type_; };
+  const Example examples[] = {
+    {"A", Type::ENGLISH_LETTER}, {"z", Type::ENGLISH_LETTER},
+    {"0", Type::ARABIC_LETTER}, {"9", Type::ARABIC_LETTER},
+    {"Ａ", Type::ENGLISH_LETTER}, {"ｚ", Type::ENGLISH_LETTER},
+    {"０", Type::ARABIC_LETTER}, {"９", Type::ARABIC_LETTER},
+    {"一", Type::CHINESE}, {"龥", Type::CHINESE}, {"㐀", Type::CHINESE},
+    {"豈", Type::CHINESE}, {"あ", Type::OTHER_CJK}, {"カ", Type::OTHER_CJK},
+    {"한", Type::OTHER_CJK}, {"ㄅ", Type::USELESS},
+    {"😀", Type::USELESS}, {"𠀀", Type::USELESS}, {"é", Type::USELESS},
+    {"_", Type::USELESS}, {" ", Type::USELESS}, {"。", Type::USELESS},
+    {"！", Type::OTHER_CJK}, {"\n", Type::USELESS}
+  };
+  for (ObCollationType collation : {CS_TYPE_UTF8MB4_BIN, CS_TYPE_UTF8MB4_GENERAL_CI, CS_TYPE_UTF8MB4_UNICODE_CI}) {
+    ObArenaAllocator allocator(ObModIds::TEST);
+    for (const Example &example : examples) {
+      ObString encoded;
+      ASSERT_EQ(OB_SUCCESS, ObCharset::charset_convert(allocator, ObString(example.text_),
+          CS_TYPE_UTF8MB4_BIN, collation, encoded));
+      Type type = Type::USELESS;
+      ASSERT_EQ(OB_SUCCESS, ObFTCharUtil::classify_first_char(collation,
+          encoded.ptr(), encoded.length(), type));
+      ASSERT_EQ(example.type_, type) << example.text_ << "/" << collation;
+    }
+  }
+}
+
+TEST(FtsHotPaths, invalid_character_inputs_are_rejected)
+{
+  ObFTCharUtil::CharType type;
+  ASSERT_EQ(OB_INVALID_ARGUMENT, ObFTCharUtil::classify_first_char(CS_TYPE_UTF8MB4_BIN, nullptr, 1, type));
+  ASSERT_NE(OB_SUCCESS, ObFTCharUtil::classify_first_char(CS_TYPE_UTF8MB4_BIN, "\xE4\xB8", 2, type));
+  ASSERT_NE(OB_SUCCESS, ObFTCharUtil::classify_first_char(CS_TYPE_UTF8MB4_BIN, "\xFF", 1, type));
+  ASSERT_EQ(OB_NOT_SUPPORTED, ObFTCharUtil::classify_first_char(CS_TYPE_LATIN1_BIN, "a", 1, type));
+  ASSERT_EQ(OB_NOT_SUPPORTED, ObFTCharUtil::classify_first_char(CS_TYPE_UTF16_BIN, "a", 1, type));
+}
+
+TEST(FtsHotPaths, dictionary_single_character_order_matches_binary_collation)
+{
+  const char *characters[] = {"\x01", " ", "!", "0", "9", "A", "Z", "a", "z",
+      "é", "ı", "あ", "カ", "ㄅ", "㐀", "一", "中", "龥", "한", "豈", "Ａ", "１", "😀", "𠀀"};
+  for (const char *left : characters) {
+    for (const char *right : characters) {
+      ObString l(left), r(right);
+      const int binary = l.compare(r);
+      const int collation = ObCharset::strcmp(CS_TYPE_UTF8MB4_BIN, l, r);
+      ASSERT_EQ(binary < 0, collation < 0) << l << "/" << r;
+      ASSERT_EQ(binary > 0, collation > 0) << l << "/" << r;
+    }
+  }
+}
+
+TEST(FtsHotPaths, aggregation_preserves_last_collation_equivalent_spelling)
+{
+  ObArenaAllocator allocator(ObModIds::TEST);
+  ObFTWordMap words;
+  ASSERT_EQ(OB_SUCCESS, words.create(2, "FtsTest"));
+  ObFTParserProperty property;
+  ObAddWordFlag flags;
+  flags.set_groupby_word();
+  ObObjMeta meta = word_meta(CS_TYPE_UTF8MB4_GENERAL_CI);
+  ObAddWord add_word(property, meta, flags, allocator, words);
+  ASSERT_EQ(OB_SUCCESS, add_word.process_word("Café", 5, 4, 1));
+  ASSERT_EQ(OB_SUCCESS, add_word.process_word("CAFE", 4, 4, 3));
+  ASSERT_EQ(1, words.size());
+  ASSERT_EQ(4, words.begin()->second);
+  ASSERT_EQ(ObString("CAFE"), words.begin()->first.get_word().get_string());
+  ASSERT_EQ(4, add_word.get_add_word_count());
+  ASSERT_EQ(OB_SUCCESS, add_word.process_word("café", 5, 4, 2));
+  ASSERT_EQ(6, words.begin()->second);
+  ASSERT_EQ(ObString("café"), words.begin()->first.get_word().get_string());
+}
+
+TEST(FtsHotPaths, case_sensitive_words_hash_collisions_and_repeated_updates)
+{
+  ObArenaAllocator allocator(ObModIds::TEST);
+  ObFTWordMap words;
+  ASSERT_EQ(OB_SUCCESS, words.create(2, "FtsTest"));
+  ObFTParserProperty property;
+  ObAddWordFlag flags;
+  flags.set_groupby_word();
+  ObObjMeta meta = word_meta(CS_TYPE_UTF8MB4_BIN);
+  ObAddWord add_word(property, meta, flags, allocator, words);
+  std::string strings[100];
+  for (int i = 0; i < 100; ++i) { strings[i] = "word" + std::to_string(i); }
+  for (int repeat = 0; repeat < 20; ++repeat) {
+    for (const std::string &text : strings) {
+      ASSERT_EQ(OB_SUCCESS, add_word.process_word(text.data(), text.size(), text.size(), 1));
+    }
+  }
+  ASSERT_EQ(100, words.size());
+  for (const std::string &text : strings) {
+    int64_t count = 0;
+    ASSERT_EQ(OB_SUCCESS, words.get_refactored(ObFTWord(text.size(), text.data(), meta), count));
+    ASSERT_EQ(20, count);
+  }
+  ASSERT_EQ(2000, add_word.get_add_word_count());
+  ASSERT_EQ(OB_SUCCESS, words.reuse());
+  ObAddWord next_document(property, meta, flags, allocator, words);
+  ASSERT_EQ(OB_SUCCESS, next_document.process_word("word0", 5, 5, 1));
+  ASSERT_EQ(1, words.size());
+  ASSERT_EQ(1, words.begin()->second);
+}
+
+TEST(FtsHotPaths, filtering_errors_and_ungrouped_mode_preserve_contract)
+{
+  ObArenaAllocator allocator(ObModIds::TEST);
+  ObFTWordMap words;
+  ObFTParserProperty property;
+  ObAddWordFlag flags;
+  ObObjMeta meta = word_meta(CS_TYPE_UTF8MB4_BIN);
+  ObAddWord uninitialized(property, meta, flags, allocator, words);
+  ASSERT_EQ(OB_NOT_INIT, uninitialized.process_word("abc", 3, 3, 1));
+  ASSERT_EQ(OB_SUCCESS, words.create(2, "FtsTest"));
+  ObAddWord add_word(property, meta, flags, allocator, words);
+  ASSERT_EQ(OB_INVALID_ARGUMENT, add_word.process_word(nullptr, 1, 1, 1));
+  ASSERT_EQ(OB_INVALID_ARGUMENT, add_word.process_word("abc", 3, 3, 0));
+  ASSERT_EQ(OB_SUCCESS, add_word.process_word("abc", 3, 3, 1));
+  ASSERT_EQ(OB_HASH_EXIST, add_word.process_word("abc", 3, 3, 1));
+  ASSERT_EQ(1, words.begin()->second);
+}
+
+// Run explicitly against each shared library. No timing thresholds in correctness tests.
+TEST(FtsHotPaths, DISABLED_measure_hot_paths)
+{
+  using Clock = std::chrono::steady_clock;
+  ObArenaAllocator allocator(ObModIds::TEST);
+  std::string text;
+  for (int i = 0; i < 2000; ++i) { text += "数据库ＡＢＣ１２３。abc 123 "; }
+  int64_t chars = 0;
+  auto start = Clock::now();
+  for (int repeat = 0; repeat < 100; ++repeat) {
+    TokenizeContext context(CS_TYPE_UTF8MB4_BIN, allocator, text.data(), text.size(), true);
+    ASSERT_EQ(OB_SUCCESS, context.init());
+    int ret = OB_SUCCESS;
+    do { ++chars; ret = context.step_next(); } while (OB_SUCCESS == ret);
+    ASSERT_EQ(OB_ITER_END, ret);
+  }
+  double ns = std::chrono::duration<double, std::nano>(Clock::now() - start).count();
+  std::printf("character_context_ns_per_char=%.3f chars=%ld\n", ns / chars, chars);
+  ObFTWordMap words;
+  ASSERT_EQ(OB_SUCCESS, words.create(37, "FtsBench"));
+  ObFTParserProperty property;
+  ObAddWordFlag flags;
+  flags.set_groupby_word();
+  ObObjMeta meta = word_meta(CS_TYPE_UTF8MB4_GENERAL_CI);
+  ObAddWord add_word(property, meta, flags, allocator, words);
+  start = Clock::now();
+  for (int i = 0; i < 1000000; ++i) {
+    ASSERT_EQ(OB_SUCCESS, add_word.process_word("database", 8, 8, 1));
+  }
+  ns = std::chrono::duration<double, std::nano>(Clock::now() - start).count();
+  ASSERT_EQ(1000000, words.begin()->second);
+  std::printf("aggregation_ns_per_word=%.3f words=1000000\n", ns / 1000000);
+}
