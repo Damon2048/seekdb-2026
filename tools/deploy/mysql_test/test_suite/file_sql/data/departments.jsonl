@@ -1,0 +1,3 @@
+{"id": 1, "dept": "研发", "rating": 1}
+{"id": 2, "dept": "sales", "rating": 2.5}
+{"id": 5, "dept": "other", "extra": true, "rating": null}

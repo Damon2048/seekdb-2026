@@ -16,6 +16,7 @@
 
 #define USING_LOG_PREFIX SQL_RESV
 #include "sql/resolver/ddl/ai_column_resolver.h"
+#include "sql/resolver/dml/file_sql_resolver.h"
 #include "sql/resolver/ob_resolver.h"
 #include "lib/utility/ob_smart_call.h"
 #include "lib/stat/ob_diagnostic_info_guard.h"
@@ -149,6 +150,9 @@ int ObResolver::resolve(IsPrepared if_prepared, const ParseNode &parse_tree, ObS
   do {                                                                        \
     ret = select_stmt_resolver_func<Ob##name##Resolver>(params_, parse_tree, stmt); \
   } while (0)
+  if (parse_tree.type_ == T_FILE_SQL_COPY || parse_tree.type_ == T_FILE_SQL_DESCRIBE) {
+    return resolve_file_sql_statement(params_, parse_tree, stmt);
+  }
   if (parse_tree.type_ == T_RETRY_AI_COLUMN || parse_tree.type_ == T_SHOW_AI_COLUMNS) {
     ParseNode *rewritten = nullptr;
     int ret = AiColumnResolver::rewrite_statement(params_, parse_tree, rewritten);

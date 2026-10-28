@@ -1,0 +1,71 @@
+--source test_suite/file_sql/include/file_sql_setup.inc
+--disable_query_log
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+eval SELECT c.id,c.name,d.dept FROM read_csv('$file_sql_dir/people.csv') c INNER JOIN read_json('$file_sql_dir/departments.jsonl') d ON c.id=d.id ORDER BY c.id;
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+eval SELECT c.id,d.dept FROM read_csv('$file_sql_dir/people.csv') c LEFT JOIN read_json('$file_sql_dir/departments.jsonl') d ON c.id=d.id ORDER BY c.id;
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+eval SELECT /*+ USE_NL(c p) */ c.id,p.label FROM read_csv('$file_sql_dir/people.csv') c LEFT JOIN read_parquet('$file_sql_dir/snappy.parquet') p ON c.id=p.id ORDER BY c.id;
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+eval SELECT SUM(a.id*b.id) AS total FROM read_csv('$file_sql_dir/people.csv') a JOIN read_csv('$file_sql_dir/people.csv') b ON a.id=b.id;
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+eval SELECT big,wide,bad_date,allnull FROM read_csv('$file_sql_dir/boundary.csv') ORDER BY big;
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+--error 4016
+eval SELECT * FROM read_csv('$file_sql_dir/bad.csv') LIMIT 1;
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+--error 4016
+eval SELECT * FROM read_json('$file_sql_dir/nested.jsonl');
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+--error 4016
+eval SELECT * FROM read_csv('$file_sql_dir/people.csv',sample_size=10);
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+--error 4016
+eval SELECT * FROM read_csv('$file_sql_dir/people.csv',header=true,header=false);
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+--error 4016
+eval SELECT * FROM read_csv('$file_sql_dir/people.csv',unknown=1);
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+--error 4016
+eval SELECT * FROM read_csv('$file_sql_dir/*.csv');
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+--error 9731
+eval SELECT * FROM read_csv('$file_sql_dir/escape.csv');
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+--error 9731
+eval SELECT * FROM read_csv('$file_sql_dir/escape_dir/outside.csv');
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+--error 9731
+eval SELECT * FROM read_csv('$file_sql_fixture/input-neighbor/secret.csv');
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+--error 9731
+eval SELECT * FROM glob('$file_sql_dir/../*.csv');
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+--error 9731
+eval COPY (SELECT 1 AS x) TO '$file_sql_fixture/outside-export.csv';
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+eval PREPARE file_sql_read FROM 'SELECT COUNT(*) AS n FROM read_csv(''$file_sql_dir/change.csv'')';
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+EXECUTE file_sql_read;
+SET SESSION enable_file_sql=OFF;
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+--error 4016
+EXECUTE file_sql_read;
+SET SESSION enable_file_sql=ON;
+SET GLOBAL secure_file_priv='';
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+--error 9731
+EXECUTE file_sql_read;
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+eval SET GLOBAL secure_file_priv='$file_sql_dir';
+--exec python3 "$MYSQL_TEST_DIR/test_suite/file_sql/include/deploy_file_sql.py" --target "$file_sql_fixture" --mutate
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+--error 4016
+EXECUTE file_sql_read;
+DEALLOCATE PREPARE file_sql_read;
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+--error 3141
+eval COPY (SELECT id,CAST(IF(id=3,'bad','{}') AS JSON) AS payload FROM read_csv('$file_sql_dir/people.csv')) TO '$file_sql_dir/failed.csv';
+--exec python3 "$MYSQL_TEST_DIR/test_suite/file_sql/include/deploy_file_sql.py" --target "$file_sql_fixture" --assert-clean
+--enable_query_log
+--source test_suite/file_sql/include/file_sql_cleanup.inc

@@ -550,6 +550,7 @@ public:
 struct ObQueryCtx
 {
 public:
+  common::ObSEArray<common::ObString, 4> file_sql_sources_;
   common::ObSEArray<uint64_t, 8> ai_column_read_ids_; // alternating physical table/column IDs
   ObQueryCtx()
     : question_marks_count_(0),
@@ -598,6 +599,7 @@ public:
     question_marks_count_ = 0;
     calculable_items_.reset();
     ai_column_read_ids_.reset();
+    file_sql_sources_.reset();
     fetch_cur_time_ = true;
     is_contain_virtual_table_ = false;
     is_contain_inner_table_ = false;

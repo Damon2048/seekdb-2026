@@ -1,0 +1,35 @@
+id	name	dept
+1	雪,山	研发
+2	Bob "B"	sales
+id	dept
+1	研发
+2	sales
+3	NULL
+4	NULL
+id	label
+1	one
+2	two
+3	NULL
+4	NULL
+total
+30
+big	wide	bad_date	allnull
+-9223372036854775808	9223372036854775808	2023-02-29	NULL
+9223372036854775807	-9223372036854775809	2024-02-29	NULL
+ERROR HY000: file SQL: FILE_SQL_DATA/bad.csv: record 2, line 3: CSV field count differs from header
+ERROR HY000: file SQL: FILE_SQL_DATA/nested.jsonl: record 1, line 1: nested JSON objects and arrays are not supported
+ERROR HY000: file SQL: sample_size only supports -1 (full schema inference)
+ERROR HY000: file SQL: duplicate file SQL option: header
+ERROR HY000: file SQL: unknown file SQL option: unknown
+ERROR HY000: file SQL: read_* requires exactly one file; use glob() to discover files
+ERROR HY000: insufficient privileges to do direct path access
+ERROR HY000: insufficient privileges to do direct path access
+ERROR HY000: insufficient privileges to do direct path access
+ERROR HY000: insufficient privileges to do direct path access
+ERROR HY000: insufficient privileges to do direct path access
+n
+4
+ERROR HY000: file SQL: enable_file_sql is OFF
+ERROR HY000: insufficient privileges to do direct path access
+ERROR HY000: file SQL: input file changed during file SQL: FILE_SQL_DATA/change.csv
+ERROR 22032: Invalid JSON text in argument.

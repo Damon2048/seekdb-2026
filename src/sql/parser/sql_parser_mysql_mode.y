@@ -57,6 +57,7 @@
 %destructor {destroy_tree($$);}<node>
 %destructor {oceanbase::common::ob_free($$);}<str_value_>
 
+%token FILE_SQL_ARROW
 %token <node> NAME_OB
 %token <node> STRING_VALUE
 %token <node> NATIONAL_LITERAL
@@ -259,7 +260,7 @@ END_P SET_VAR DELIMITER
 //-----------------------------reserved keyword end-------------------------------------------------
 %token <non_reserved_keyword>
 //-----------------------------non_reserved keyword begin-------------------------------------------
-        ACCESS ACCOUNT ACTION ACTIVE ADDDATE AFTER AGAINST AGGREGATE AI ALGORITHM ALWAYS ALLOW ANALYSE ANY RETRY
+        ACCESS ACCOUNT ACTION ACTIVE ADDDATE AFTER AGAINST AGGREGATE AI ALGORITHM ALWAYS ALLOW ANALYSE ANY RETRY READ_CSV READ_JSON READ_NDJSON READ_PARQUET GLOB
         APPROX_COUNT_DISTINCT APPROX_COUNT_DISTINCT_SYNOPSIS APPROX_COUNT_DISTINCT_SYNOPSIS_MERGE
         ARRAY ASCII ASIS AT ATTRIBUTE AUTHORS AUTO AUTOEXTEND_SIZE AUTO_INCREMENT AUTO_INCREMENT_CACHE_SIZE
         AVG AVG_ROW_LENGTH ACTIVATE AVAILABILITY ASYNCHRONOUS AUDIT ADMIN AUTO_REFRESH API_MODE APPROX APPROXIMATE ARRAY_AGG ARRAY_FILTER ARRAY_FIRST ARRAY_MAP ARRAY_SORTBY
@@ -394,6 +395,7 @@ END_P SET_VAR DELIMITER
 %type <node> update_asgn_list update_asgn_factor
 %type <node> update_basic_stmt delete_basic_stmt
 %type <node> table_element_list table_element column_definition column_definition_ref column_definition_list column_name_list
+%type <node> file_sql_table file_sql_args file_sql_arg file_sql_reader file_copy_stmt file_copy_source opt_file_copy_options file_copy_options file_copy_option
 %type <node> ai_column_options_clause ai_column_options ai_column_option
 %type <node> opt_generated_keyname opt_generated_option_list opt_generated_column_attribute_list generated_column_attribute opt_storage_type
 %type <node> data_type special_table_type opt_if_not_exists opt_if_exists opt_charset collation opt_collation cast_data_type
@@ -583,6 +585,7 @@ stmt:
   | drop_table_stmt         { $$ = $1; check_question_mark($$, result); }
   | drop_view_stmt          { $$ = $1; check_question_mark($$, result); }
   | explain_stmt            { $$ = $1; question_mark_issue($$, result); }
+  | file_copy_stmt          { $$ = $1; }
   | create_outline_stmt     { $$ = $1; question_mark_issue($$, result); }
   | alter_outline_stmt      { $$ = $1; question_mark_issue($$, result); }
   | drop_outline_stmt       { $$ = $1; check_question_mark($$, result); }
@@ -11279,6 +11282,7 @@ relation_factor %prec LOWER_PARENS
   merge_nodes($$, result, T_INDEX_HINT_LIST, $7);
   malloc_non_terminal_node($$, result->malloc_pool_, T_ALIAS, 6, $1, $6, $$, $2, $3, $5);
 }
+| file_sql_table { $$ = $1; }
 | TABLE '(' simple_expr ')' %prec LOWER_PARENS
 {
   malloc_non_terminal_node($$, result->malloc_pool_, T_TABLE_COLLECTION_EXPRESSION, 2, $3, NULL);
@@ -11291,6 +11295,49 @@ relation_factor %prec LOWER_PARENS
 {
   malloc_non_terminal_node($$, result->malloc_pool_, T_TABLE_COLLECTION_EXPRESSION, 2, $3, $6);
 }
+;
+
+
+file_sql_reader:
+READ_CSV { malloc_terminal_node($$, result->malloc_pool_, T_INT); $$->value_=0; }
+| READ_JSON { malloc_terminal_node($$, result->malloc_pool_, T_INT); $$->value_=1; }
+| READ_NDJSON { malloc_terminal_node($$, result->malloc_pool_, T_INT); $$->value_=1; }
+| READ_PARQUET { malloc_terminal_node($$, result->malloc_pool_, T_INT); $$->value_=2; }
+| GLOB { malloc_terminal_node($$, result->malloc_pool_, T_INT); $$->value_=3; }
+;
+file_sql_table:
+file_sql_reader '(' file_sql_args ')'
+{ merge_nodes($$,result,T_FILE_SQL_ARGS,$3); malloc_non_terminal_node($$,result->malloc_pool_,T_FILE_SQL_TABLE,3,$1,$$,NULL); $$->is_tree_not_param_=1; }
+| file_sql_reader '(' file_sql_args ')' relation_name
+{ merge_nodes($$,result,T_FILE_SQL_ARGS,$3); malloc_non_terminal_node($$,result->malloc_pool_,T_FILE_SQL_TABLE,3,$1,$$,$5); $$->is_tree_not_param_=1; }
+| file_sql_reader '(' file_sql_args ')' AS relation_name
+{ merge_nodes($$,result,T_FILE_SQL_ARGS,$3); malloc_non_terminal_node($$,result->malloc_pool_,T_FILE_SQL_TABLE,3,$1,$$,$6); $$->is_tree_not_param_=1; }
+;
+file_sql_args: file_sql_arg { $$=$1; }
+| file_sql_args ',' file_sql_arg { malloc_non_terminal_node($$,result->malloc_pool_,T_LINK_NODE,2,$1,$3); }
+;
+file_sql_arg: expr { $$=$1; }
+| column_name FILE_SQL_ARROW expr { malloc_non_terminal_node($$,result->malloc_pool_,T_FILE_SQL_OPTION,2,$1,$3); }
+;
+file_copy_stmt:
+COPY file_copy_source TO STRING_VALUE opt_file_copy_options
+{ malloc_non_terminal_node($$,result->malloc_pool_,T_FILE_SQL_COPY,3,$2,$4,$5); $$->is_tree_not_param_=1; }
+;
+file_copy_source:
+relation_factor { $$=$1; }
+| '(' select_stmt ')' { $$=$2; }
+;
+opt_file_copy_options: /*empty*/ { $$=NULL; }
+| '(' file_copy_options ')' { merge_nodes($$,result,T_FILE_SQL_ARGS,$2); }
+;
+file_copy_options: file_copy_option { $$=$1; }
+| file_copy_options ',' file_copy_option { malloc_non_terminal_node($$,result->malloc_pool_,T_LINK_NODE,2,$1,$3); }
+;
+file_copy_option:
+column_name expr { malloc_non_terminal_node($$,result->malloc_pool_,T_FILE_SQL_OPTION,2,$1,$2); }
+| column_name COMP_EQ expr { malloc_non_terminal_node($$,result->malloc_pool_,T_FILE_SQL_OPTION,2,$1,$3); }
+| column_name { malloc_non_terminal_node($$,result->malloc_pool_,T_FILE_SQL_OPTION,2,$1,NULL); }
+| NULLX expr { (void)$1; ParseNode *name=NULL; malloc_terminal_node(name,result->malloc_pool_,T_IDENT); name->str_value_="null"; name->str_len_=4; malloc_non_terminal_node($$,result->malloc_pool_,T_FILE_SQL_OPTION,2,name,$2); }
 ;
 
 dml_table_name:
@@ -12298,7 +12345,7 @@ explain_or_desc relation_factor opt_desc_column_option
   malloc_non_terminal_node($$, result->malloc_pool_, T_SHOW_COLUMNS, 4, $$, $2, NULL, $3);
 }
 
-| explain_or_desc explainable_stmt { GEN_EXPLAN_STMT($1, $$, 0, 0, $2, NULL, NULL);}
+| explain_or_desc explainable_stmt { if ($1 != NULL && $2->type_ == T_SELECT) { malloc_non_terminal_node($$,result->malloc_pool_,T_FILE_SQL_DESCRIBE,1,$2); } else { GEN_EXPLAN_STMT($1, $$, 0, 0, $2, NULL, NULL); } }
 | explain_or_desc PRETTY explainable_stmt { GEN_EXPLAN_STMT($1, $$, 0, T_PRETTY, $3, NULL, NULL);}
 | explain_or_desc PRETTY_COLOR explainable_stmt { GEN_EXPLAN_STMT($1, $$, 0, T_PRETTY_COLOR, $3, NULL, NULL);}
 
@@ -12339,8 +12386,8 @@ explain_or_desc relation_factor opt_desc_column_option
 
 explain_or_desc:
 EXPLAIN {$$ = NULL;}
-| DESCRIBE {$$ = NULL;}
-| DESC  {$$ = NULL;}
+| DESCRIBE {malloc_terminal_node($$,result->malloc_pool_,T_INT);}
+| DESC  {malloc_terminal_node($$,result->malloc_pool_,T_INT);}
 ;
 
 explainable_stmt:
@@ -17541,6 +17588,11 @@ ACCOUNT
 |       AFTER
 |       AI
 |       RETRY
+|       READ_CSV
+|       READ_JSON
+|       READ_NDJSON
+|       READ_PARQUET
+|       GLOB
 |       AGAINST
 |       AGGREGATE
 |       ALGORITHM

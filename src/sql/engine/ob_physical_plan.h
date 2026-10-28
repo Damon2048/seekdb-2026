@@ -60,6 +60,8 @@ typedef common::ObFixedArray<ObPlanPwjConstraint, common::ObIAllocator> PlanPwjC
 class ObPhysicalPlan : public ObPlanCacheObject
 {
 public:
+  auto &get_file_sql_sources() { return file_sql_sources_; }
+  const auto &get_file_sql_sources() const { return file_sql_sources_; }
   auto &get_ai_column_read_ids() { return ai_column_read_ids_; }
   const auto &get_ai_column_read_ids() const { return ai_column_read_ids_; }
 
@@ -419,6 +421,7 @@ private:
   // Involved system variables and user variables
   common::ObFixedArray<ObVarInfo, common::ObIAllocator> vars_;
   common::ObFixedArray<uint64_t, common::ObIAllocator> ai_column_read_ids_;
+  common::ObFixedArray<common::ObString, common::ObIAllocator> file_sql_sources_;
   ObSqlExpressionFactory sql_expression_factory_;
   ObExprOperatorFactory expr_op_factory_;
   stmt::StmtType literal_stmt_type_; // meaning reference ObBasicStmt corresponding definition

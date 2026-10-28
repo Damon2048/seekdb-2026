@@ -16,6 +16,7 @@
 
 #define USING_LOG_PREFIX SQL
 #include "sql/ai_column/ai_column_read.h"
+#include "sql/resolver/dml/file_sql_resolver.h"
 #include "ob_result_set.h"
 #include "data_plane/transaction/ob_tx_desc_access.h"
 #include "share/rc/ob_server_runtime.h"
@@ -463,6 +464,8 @@ OB_INLINE int ObResultSet::do_open_plan(ObExecContext &ctx)
 
   if (OB_FAIL(ret)) {
   } else if (OB_FAIL(start_stmt())) {
+  } else if (OB_FAIL(file_sql_check_sources(ctx, physical_plan_->get_file_sql_sources()))) {
+    physical_plan_->set_is_expired(EXPIRED_BY_EXEC_ERROR);
   } else if (OB_FAIL(ai_column_check_strict_read(ctx, physical_plan_->get_ai_column_read_ids()))) {
   } else {
     /* Set exec_result_ to the executor's runtime environment for returning data */

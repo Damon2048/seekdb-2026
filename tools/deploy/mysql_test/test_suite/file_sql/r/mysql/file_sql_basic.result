@@ -1,0 +1,84 @@
+SET SESSION enable_file_sql=OFF;
+DESCRIBE SELECT 1;
+SELECT COUNT(*) FROM read_csv('FILE_SQL_DATA/people.csv');
+ERROR HY000: file SQL: enable_file_sql is OFF
+SET SESSION enable_file_sql=ON;
+SELECT id,name,amount,active,day,created,nothing FROM read_csv('FILE_SQL_DATA/people.csv') ORDER BY id;
+id	name	amount	active	day	created	nothing
+1	雪,山	10.5	1	2024-02-29	2024-02-29 12:00:00.000000	NULL
+2	Bob "B"	20	0	2024-03-01	2024-03-01 00:00:00.000000	NULL
+3	line
+next	NULL	1	2024-03-02	2024-03-02 23:59:59.000000	NULL
+4		-2.5	0	2024-03-03	2024-03-03 00:00:00.000000	NULL
+SELECT COUNT(*) AS n,COUNT(amount) AS nonnull,SUM(amount) AS total,ROUND(AVG(amount),2) AS mean,MIN(amount) AS low,MAX(amount) AS high FROM read_csv('FILE_SQL_DATA/people.csv');
+n	nonnull	total	mean	low	high
+4	3	28	9.33	-2.5	20
+SELECT id,CONCAT(name,'!') AS label FROM read_csv('FILE_SQL_DATA/people.csv') WHERE amount>0 ORDER BY amount DESC LIMIT 1;
+id	label
+2	Bob "B"!
+SELECT active,COUNT(*) AS n,SUM(amount) AS total FROM read_csv('FILE_SQL_DATA/people.csv') GROUP BY active HAVING SUM(amount)>0 ORDER BY active;
+active	n	total
+0	2	17.5
+1	2	10.5
+DESCRIBE SELECT * FROM read_csv('FILE_SQL_DATA/people.csv');
+Field	Type	Null	Key	Default	Extra
+id	BIGINT	YES		NULL	
+name	VARCHAR	YES		NULL	
+amount	DOUBLE	YES		NULL	
+active	TINYINT	YES		NULL	
+day	DATE	YES		NULL	
+created	DATETIME	YES		NULL	
+nothing	NULL	YES		NULL	
+SELECT column0,column1,column2 FROM read_csv('FILE_SQL_DATA/noheader.csv',header=false,delimiter=';',nullstr='NULL',sample_size=-1) ORDER BY column0;
+column0	column1	column2
+1	alpha	NULL
+2	two; words	NULL
+SELECT COUNT(*) AS n FROM read_csv('FILE_SQL_DATA/people.csv',sample_size => -1);
+n
+4
+SELECT id,dept,rating,extra FROM read_ndjson('FILE_SQL_DATA/departments.jsonl') ORDER BY id;
+id	dept	rating	extra
+1	研发	1	NULL
+2	sales	2.5	NULL
+5	other	NULL	1
+DESCRIBE SELECT * FROM read_json('FILE_SQL_DATA/departments.jsonl');
+Field	Type	Null	Key	Default	Extra
+id	BIGINT	YES		NULL	
+dept	VARCHAR	YES		NULL	
+rating	DOUBLE	YES		NULL	
+extra	TINYINT	YES		NULL	
+SELECT id,label,value,flag,day,moment,empty FROM read_parquet('FILE_SQL_DATA/snappy.parquet') ORDER BY id;
+id	label	value	flag	day	moment	empty
+1	one	1.25	1	2024-02-29	2024-02-29 12:34:56.000000	NULL
+2	two	NULL	0	NULL	NULL	NULL
+3	NULL	-2.5	NULL	1969-12-31	1969-12-31 23:59:59.000000	NULL
+5	five	5	1	2025-01-01	2025-01-01 00:00:00.000000	NULL
+SELECT COUNT(*) AS n,SUM(id) AS total FROM read_parquet('FILE_SQL_DATA/plain.parquet');
+n	total
+4	11
+SELECT COUNT(*) AS n,SUM(id) AS total FROM read_parquet('FILE_SQL_DATA/v2.parquet');
+n	total
+4	11
+SELECT COUNT(*) AS n,SUM(id) AS total FROM read_parquet('FILE_SQL_DATA/pages.parquet');
+n	total
+5000	12497500
+SELECT SUM(id) AS total FROM read_parquet('FILE_SQL_DATA/pruning.parquet');
+total
+6
+SELECT COUNT(*) AS csv_files FROM glob('FILE_SQL_DATA/*.csv');
+csv_files
+5
+SELECT COUNT(*) AS parquet_files FROM glob('FILE_SQL_DATA/*.parquet');
+parquet_files
+5
+id	name	amount
+1	雪,山	10.5
+2	Bob "B"	20
+3	line
+next	NULL
+4		-2.5
+ERROR 58000: File already exist
+id	body	payload
+1	雪;
+quote"	{"x": 1}
+2	NULL	NULL

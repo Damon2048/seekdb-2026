@@ -422,6 +422,10 @@ SQL_COMPOSITION_HEADERS = [
 ]
 
 SQL_PRIVATE_HEADERS = [
+    "engine/basic/file_sql/file_scan_utils.h",
+    "engine/basic/file_sql/file_scan_operator.h",
+    "engine/basic/file_sql/parquet_reader.inc",
+    "resolver/dml/file_sql_resolver.h",
     "ai_column/ai_column_read.h",
     "resolver/ddl/ai_column_resolver.h",
     "code_generator/ob_code_generator.h",

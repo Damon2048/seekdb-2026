@@ -3,6 +3,8 @@ load("//bazel:defs.bzl", "seekdb_module_cc_test")
 seekdb_module_cc_test(
     name = "sql_tests",
     srcs = [
+        "parser/test_file_sql_parser.cpp",
+        "engine/basic/test_file_scan_utils.cpp",
         "parser/test_ai_column_parser.cpp",
         "resolver/test_ai_column_resolver.cpp",
         "engine/expr/ob_expr_ai_prompt_test.cpp",
@@ -11,6 +13,7 @@ seekdb_module_cc_test(
         "engine/expr/test_ob_openai_utils.cpp",
         "engine/expr/test_ob_siliconflow_utils.cpp",
     ],
+    data = ["//tools/deploy/mysql_test/test_suite/file_sql:fixtures"],
     test_hdrs = [],
     module_interface = "//src/sql:sql_unit_test_interface",
     shard_count = 1,

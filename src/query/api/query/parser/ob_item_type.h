@@ -2280,6 +2280,11 @@ typedef enum ObItemType
   T_AI_COLUMN_OPTION = 4923,
   T_RETRY_AI_COLUMN = 4924,
   T_SHOW_AI_COLUMNS = 4925,
+  T_FILE_SQL_TABLE = 4926,
+  T_FILE_SQL_ARGS = 4927,
+  T_FILE_SQL_OPTION = 4928,
+  T_FILE_SQL_COPY = 4929,
+  T_FILE_SQL_DESCRIBE = 4930,
   T_MAX //Attention: add a new type before T_MAX
 } ObItemType;
 

@@ -1,0 +1,5 @@
+filegroup(
+    name = "fixtures",
+    srcs = glob(["data/*"]),
+    visibility = ["//unittest:__subpackages__"],
+)

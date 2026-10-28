@@ -32,6 +32,12 @@ int ObCodeGenerator::generate(const ObLogPlan &log_plan,
   int ret = OB_SUCCESS;
   int64_t batch_size = 0;
   OZ(phy_plan.get_ai_column_read_ids().assign(log_plan.get_stmt()->get_query_ctx()->ai_column_read_ids_));
+  OZ(phy_plan.get_file_sql_sources().init(log_plan.get_stmt()->get_query_ctx()->file_sql_sources_.count()));
+  for (const auto &source : log_plan.get_stmt()->get_query_ctx()->file_sql_sources_) {
+    common::ObString owned;
+    OZ(common::ob_write_string(phy_plan.get_allocator(), source, owned));
+    OZ(phy_plan.get_file_sql_sources().push_back(owned));
+  }
   OZ(detect_batch_size(log_plan, batch_size));
   if (OB_SUCC(ret) && batch_size > 0) {
     log_plan.get_optimizer_context().set_batch_size(batch_size);

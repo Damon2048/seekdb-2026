@@ -1,0 +1,63 @@
+--source test_suite/file_sql/include/file_sql_setup.inc
+--disable_query_log
+let $csv=$file_sql_dir/people.csv;
+let $json=$file_sql_dir/departments.jsonl;
+let $parquet=$file_sql_dir/snappy.parquet;
+--enable_query_log
+SET SESSION enable_file_sql=OFF;
+--disable_result_log
+DESCRIBE SELECT 1;
+--enable_result_log
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+--error 4016
+eval SELECT COUNT(*) FROM read_csv('$csv');
+SET SESSION enable_file_sql=ON;
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+eval SELECT id,name,amount,active,day,created,nothing FROM read_csv('$csv') ORDER BY id;
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+eval SELECT COUNT(*) AS n,COUNT(amount) AS nonnull,SUM(amount) AS total,ROUND(AVG(amount),2) AS mean,MIN(amount) AS low,MAX(amount) AS high FROM read_csv('$csv');
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+eval SELECT id,CONCAT(name,'!') AS label FROM read_csv('$csv') WHERE amount>0 ORDER BY amount DESC LIMIT 1;
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+eval SELECT active,COUNT(*) AS n,SUM(amount) AS total FROM read_csv('$csv') GROUP BY active HAVING SUM(amount)>0 ORDER BY active;
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+eval DESCRIBE SELECT * FROM read_csv('$csv');
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+eval SELECT column0,column1,column2 FROM read_csv('$file_sql_dir/noheader.csv',header=false,delimiter=';',nullstr='NULL',sample_size=-1) ORDER BY column0;
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+eval SELECT COUNT(*) AS n FROM read_csv('$csv',sample_size => -1);
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+eval SELECT id,dept,rating,extra FROM read_ndjson('$json') ORDER BY id;
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+eval DESCRIBE SELECT * FROM read_json('$json');
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+eval SELECT id,label,value,flag,day,moment,empty FROM read_parquet('$parquet') ORDER BY id;
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+eval SELECT COUNT(*) AS n,SUM(id) AS total FROM read_parquet('$file_sql_dir/plain.parquet');
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+eval SELECT COUNT(*) AS n,SUM(id) AS total FROM read_parquet('$file_sql_dir/v2.parquet');
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+eval SELECT COUNT(*) AS n,SUM(id) AS total FROM read_parquet('$file_sql_dir/pages.parquet');
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+eval SELECT SUM(id) AS total FROM read_parquet('$file_sql_dir/pruning.parquet');
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+eval SELECT COUNT(*) AS csv_files FROM glob('$file_sql_dir/*.csv');
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+eval SELECT COUNT(*) AS parquet_files FROM glob('$file_sql_dir/*.parquet');
+--disable_query_log
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+eval COPY (SELECT id,name,amount FROM read_csv('$csv') ORDER BY id) TO '$file_sql_dir/export.csv' (FORMAT CSV,HEADER true,DELIMITER ';',QUOTE '"',ESCAPE '"',NULL 'NULL');
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+eval SELECT id,name,amount FROM read_csv('$file_sql_dir/export.csv',delimiter=';',nullstr='NULL') ORDER BY id;
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+--error 1086
+eval COPY (SELECT 1 AS value) TO '$file_sql_dir/export.csv';
+CREATE TABLE file_sql_copy_source(id INT PRIMARY KEY,body TEXT,payload JSON);
+INSERT INTO file_sql_copy_source VALUES(1,CONCAT('雪;',CHAR(10),'quote"'),JSON_OBJECT('x',1)),(2,NULL,NULL);
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+eval COPY file_sql_copy_source TO '$file_sql_dir/table.csv' (HEADER true,DELIMITER ';',NULL 'NULL');
+--replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
+eval SELECT id,body,payload FROM read_csv('$file_sql_dir/table.csv',delimiter=';',nullstr='NULL') ORDER BY id;
+DROP TABLE file_sql_copy_source;
+--enable_query_log
+--source test_suite/file_sql/include/file_sql_cleanup.inc

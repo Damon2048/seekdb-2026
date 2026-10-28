@@ -77,9 +77,13 @@ int ObLogFunctionTable::get_plan_item_info(PlanText &plan_text,
                                            ObSqlPlanItem &plan_item)
 {
   int ret = OB_SUCCESS;
+  const TableItem *table = get_stmt() == nullptr ? nullptr : get_stmt()->get_table_item_by_id(table_id_);
+  const bool file = table != nullptr && table->file_sql_;
   if (OB_FAIL(ObLogicalOperator::get_plan_item_info(plan_text, plan_item))) {
   } else if (OB_ISNULL(get_value_expr())) {
     ret = OB_ERR_UNEXPECTED;
+  } else if (file) {
+    BUF_PRINT_STR("local file iterator", plan_item.special_predicates_, plan_item.special_predicates_len_);
   } else {
     BEGIN_BUF_PRINT;
     const ObRawExpr* value = get_value_expr();
@@ -93,7 +97,7 @@ int ObLogFunctionTable::get_plan_item_info(PlanText &plan_text,
                      name.length(), 
                      plan_item.object_alias_, 
                      plan_item.object_alias_len_);
-    BUF_PRINT_STR("FUNCTION TABLE",
+    BUF_PRINT_STR(file ? "FILE SCAN" : "FUNCTION TABLE",
                   plan_item.object_type_,
                   plan_item.object_type_len_);
   }

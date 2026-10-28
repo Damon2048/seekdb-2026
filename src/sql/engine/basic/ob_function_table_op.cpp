@@ -18,6 +18,7 @@
 
 #include "sql/engine/basic/ob_function_table_op.h"
 #include "sql/engine/ob_exec_context.h"
+#include "sql/engine/basic/file_sql/file_scan_operator.h"
 #include "sql/engine/expr/ob_expr_lob_utils.h"
 
 
@@ -27,11 +28,12 @@ using namespace common;
 namespace sql
 {
 
-OB_SERIALIZE_MEMBER((ObFunctionTableSpec, ObOpSpec), value_expr_, column_exprs_, has_correlated_expr_);
+OB_SERIALIZE_MEMBER((ObFunctionTableSpec, ObOpSpec), value_expr_, column_exprs_, has_correlated_expr_, file_sql_, file_column_ids_);
 
 int ObFunctionTableOp::inner_open()
 {
   int ret = OB_SUCCESS;
+  if (MY_SPEC.file_sql_) { return open_file_sql(); }
   node_idx_ = 0;
   already_calc_ = false;
   if (OB_ISNULL(MY_SPEC.value_expr_)) {
@@ -46,6 +48,10 @@ int ObFunctionTableOp::inner_open()
 
 int ObFunctionTableOp::inner_rescan()
 {
+  if (MY_SPEC.file_sql_) {
+    int ret = ObOperator::inner_rescan();
+    return OB_FAIL(ret) ? ret : rescan_file_state(file_scan_);
+  }
   int ret = OB_SUCCESS;
   if (OB_FAIL(ObOperator::inner_rescan())) {
   } else {
@@ -62,7 +68,8 @@ int ObFunctionTableOp::inner_rescan()
 
 int ObFunctionTableOp::inner_close()
 {
-  int ret = OB_SUCCESS;
+  int ret = check_file_state(file_scan_);
+  destroy_file_state(file_scan_);
   node_idx_ = 0;
   row_count_ = 0;
   col_count_ = 0;
@@ -72,6 +79,7 @@ int ObFunctionTableOp::inner_close()
 
 void ObFunctionTableOp::destroy()
 {
+  destroy_file_state(file_scan_);
   ObOperator::destroy();
 }
 
@@ -101,7 +109,7 @@ int ObFunctionTableOp::get_current_result(ObObj &result)
 
 int ObFunctionTableOp::inner_get_next_row()
 {
-  return (this->*next_row_func_)();
+  return MY_SPEC.file_sql_ ? next_file_sql() : (this->*next_row_func_)();
 }
 
 int ObFunctionTableOp::inner_get_next_row_udf()

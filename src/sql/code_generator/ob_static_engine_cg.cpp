@@ -453,6 +453,16 @@ void ObStaticEngineCG::exprs_not_support_vectorize(const ObIArray<ObRawExpr *> &
 // Enable vectorization as long as one logical operator support vectorization.
 // One exception is that if any operator explicitly forbidden vectorization,
 // disable vectorization for the whole plan
+namespace {
+bool is_file_sql_operator(const ObLogicalOperator *op)
+{
+  if (op == nullptr || op->get_type() != log_op_def::LOG_FUNCTION_TABLE || op->get_stmt() == nullptr) { return false; }
+  const auto *function = static_cast<const ObLogFunctionTable *>(op);
+  const TableItem *table = op->get_stmt()->get_table_item_by_id(function->get_table_id());
+  return table != nullptr && table->file_sql_;
+}
+}
+
 int ObStaticEngineCG::check_vectorize_supported(bool &support,
                                        bool &stop_checking,
                                        double &scan_cardinality,
@@ -473,7 +483,7 @@ int ObStaticEngineCG::check_vectorize_supported(bool &support,
       ObPhyOperatorType type = PHY_INVALID;
       if (OB_FAIL(get_phy_op_type(*op, type, is_root_job))) {
       } else {
-      if (ObOperatorFactory::is_vectorized(type)) {
+      if (ObOperatorFactory::is_vectorized(type) || is_file_sql_operator(op)) {
         support = true;
       }
       ret = check_op_vectorization(op, schema_guard, type, disable_vectorize);
@@ -5509,6 +5519,10 @@ int ObStaticEngineCG::generate_spec(ObLogFunctionTable &op, ObFunctionTableSpec 
     ret = OB_ERR_UNEXPECTED;
   } else if (OB_FAIL(generate_rt_expr(*value_raw_expr, value_expr))) {
   } else {
+    const TableItem *table = op.get_stmt()->get_table_item_by_id(op.get_table_id());
+    spec.file_sql_ = table != nullptr && table->file_sql_;
+    if (spec.file_sql_) { spec.max_batch_size_ = phy_plan_->get_batch_size(); }
+    OZ(spec.file_column_ids_.init(op.get_stmt()->get_column_size()));
     spec.has_correlated_expr_ = value_raw_expr->has_flag(CNT_DYNAMIC_PARAM);
     spec.value_expr_ = value_expr;
     for (int64_t i = 0; OB_SUCC(ret) && i < op.get_output_exprs().count(); ++i) {
@@ -5526,6 +5540,7 @@ int ObStaticEngineCG::generate_spec(ObLogFunctionTable &op, ObFunctionTableSpec 
         OZ (mark_expr_self_produced(col_item->expr_));
         OZ (generate_rt_expr(*col_item->expr_, rt_expr));
         OZ (spec.column_exprs_.push_back(rt_expr));
+        OZ (spec.file_column_ids_.push_back(col_item->column_id_ - OB_APP_MIN_COLUMN_ID));
       }
     }
   }
@@ -6499,7 +6514,7 @@ int ObStaticEngineCG::exist_registered_vec_op(ObLogicalOperator &op, const bool 
   ObPhyOperatorType phy_type = PHY_INVALID;
   exist = false;
   if (OB_FAIL(get_phy_op_type(op, phy_type, is_root_job))) {
-  } else if (ObOperatorFactory::is_vectorized(phy_type)) {
+  } else if (ObOperatorFactory::is_vectorized(phy_type) || is_file_sql_operator(&op)) {
     exist = true;
   } else {
     for (int i = 0; !exist && OB_SUCC(ret) && i < op.get_num_of_child(); i++) {
