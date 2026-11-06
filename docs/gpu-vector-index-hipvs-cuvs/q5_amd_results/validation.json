@@ -1,0 +1,38 @@
+{
+  "candidate_measurements_taken_before_commit": true,
+  "gpu_bridge_persistence_and_bitwise_fp32_restore": "passed",
+  "gpu_profile": "bridge-only NN-Descent construction, graph pruning and CAGRA MULTI_CTA search observed",
+  "module_layer_check": "passed; no new violations",
+  "note": "Gaussian256 is independently generated public stress data, never the private Hidden250K input.",
+  "official_hidden_dataset_available": false,
+  "official_score": null,
+  "quality_diagnostic": "512 independent Gaussian queries; separate from the 4096 individual-SQL performance groups",
+  "resource_measurement": "20 ms RSS and exclusive GPU total VRAM sampling; not official resource certification",
+  "source_parent_commit": "634888d9b037153fa143d2c913ba4b25503e1d62",
+  "source_sha256": {
+    "src/oblib/lib/vector/cuvs_worker.h": "9cf92ff41254a3c79f684079583bb69dbf38bc768601882aea6ba0ec024b0a2e",
+    "src/oblib/lib/vector/ob_vsag_adaptor.cpp": "afde3631182f5577a2e48599baefe93c6797a3149b076dda94b4e16ff383ac97",
+    "src/oblib/oblib_header_inventory.bzl": "8abd17f13fe522cccca86130b374058c4a7cb60584c0c565fd93ac082b0b4a88",
+    "tools/hipvs_bridge/build.sh": "704284db538dc1896485be5100e7f78bc270d5129741222497fba9e4929ebf22",
+    "tools/hipvs_bridge/seekdb_cuvs_bridge.c": "b02987cf81c8ca20633cd342aae604e98b3a4e9f94a9b4e87bc9f7c3666adf7e",
+    "tools/hipvs_bridge/seekdb_cuvs_bridge.h": "4d3fbb2c22fde125842fba2338a64738864b0850d57c517385568e9cb00a2f76",
+    "unittest/oblib/lib/vector/generate_q5_synthetic.py": "4c35dfe84d4ca0e73d89f1428fe9f9c4d58123b793ecfc44179d5ccbeb2fe587",
+    "unittest/oblib/lib/vector/q5_benchmark.py": "ab48466c27801d9c9f39e997d9cfc6ac4947d3585b3904d719ed845de5d2c793",
+    "unittest/oblib/lib/vector/q5_bridge_probe.py": "58a58b68de8796fe8878a7294383df856682268f776d658ba2902b78d95b12b8",
+    "unittest/oblib/lib/vector/q5_lifecycle.py": "dcdd0f8ea0a55884c909e888ac50b6537149aedfda162a33e1de6ba18aa19f56"
+  },
+  "sql_profiler": "not completed: frozen baseline aborts during ObTimer initialization under rocprofv3; ptrace attach denied",
+  "sql_restart_mutation_cleanup": "passed with 30-second post-DROP checks, both V3 and V5 V2 upgrade",
+  "terminal_check": "not passed: Bazel unavailable; baseline inventory drift and existing dependency/header issues",
+  "unified_offline_build": {
+    "baseline": "passed",
+    "candidate": "passed",
+    "make_jobs": 8
+  },
+  "unit_tests": {
+    "all_passed": true,
+    "benchmark_checks": 6,
+    "bridge_abi_double": 9,
+    "worker": 5
+  }
+}

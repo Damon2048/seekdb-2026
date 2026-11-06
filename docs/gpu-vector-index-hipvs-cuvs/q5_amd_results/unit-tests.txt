@@ -1,0 +1,51 @@
+Running main() from gtest_main.cc
+[==========] Running 5 tests from 1 test case.
+[----------] Global test environment set-up.
+[----------] 5 tests from CuvsWorker
+[ RUN      ] CuvsWorker.reuses_large_stack_and_completes_before_return
+[       OK ] CuvsWorker.reuses_large_stack_and_completes_before_return (2 ms)
+[ RUN      ] CuvsWorker.serializes_concurrent_callers_without_replacing_tasks
+[       OK ] CuvsWorker.serializes_concurrent_callers_without_replacing_tasks (92 ms)
+[ RUN      ] CuvsWorker.reports_task_exception_and_remains_usable
+[       OK ] CuvsWorker.reports_task_exception_and_remains_usable (1 ms)
+[ RUN      ] CuvsWorker.supports_unused_shutdown_and_rejects_null_task
+[       OK ] CuvsWorker.supports_unused_shutdown_and_rejects_null_task (0 ms)
+[ RUN      ] CuvsWorker.nested_cleanup_runs_on_same_thread_without_deadlock
+[       OK ] CuvsWorker.nested_cleanup_runs_on_same_thread_without_deadlock (0 ms)
+[----------] 5 tests from CuvsWorker (95 ms total)
+
+[----------] Global test environment tear-down
+[==========] 5 tests from 1 test case ran. (95 ms total)
+[  PASSED  ] 5 tests.
+test_allocation_and_enqueue_failures_do_not_publish_outputs (__main__.BridgeTests.test_allocation_and_enqueue_failures_do_not_publish_outputs) ... [seekdb_cuvs] search rc=10: test runtime
+[seekdb_cuvs] search rc=11: test runtime
+[seekdb_cuvs] search rc=13: test runtime
+[seekdb_cuvs] search rc=15: test runtime
+[seekdb_cuvs] search rc=18: test runtime
+ok
+test_build_completes_before_return (__main__.BridgeTests.test_build_completes_before_return) ... ok
+test_dataset_copy_is_exact_and_releases_view_on_error (__main__.BridgeTests.test_dataset_copy_is_exact_and_releases_view_on_error) ... ok
+test_invalid_shape_overflow_and_nulls (__main__.BridgeTests.test_invalid_shape_overflow_and_nulls) ... ok
+test_partial_initialization_is_cleaned_up (__main__.BridgeTests.test_partial_initialization_is_cleaned_up) ... ok
+test_repeated_queries_reuse_scratch_and_search_params (__main__.BridgeTests.test_repeated_queries_reuse_scratch_and_search_params) ... ok
+test_resize_topk_and_batch_then_return_to_small_query (__main__.BridgeTests.test_resize_topk_and_batch_then_return_to_small_query) ... ok
+test_same_index_concurrent_queries_have_private_outputs (__main__.BridgeTests.test_same_index_concurrent_queries_have_private_outputs) ... ok
+test_snapshot_reload_does_not_rebuild (__main__.BridgeTests.test_snapshot_reload_does_not_rebuild) ... [seekdb_cuvs] snapshot load/shape failed: test runtime
+[seekdb_cuvs] snapshot load/shape failed: test runtime
+ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 1.137s
+
+OK
+test_id_validation_checks_count_duplicates_and_membership (__main__.MeasurementTests.test_id_validation_checks_count_duplicates_and_membership) ... ok
+test_incomplete_and_different_data_cannot_be_compared (__main__.MeasurementTests.test_incomplete_and_different_data_cannot_be_compared) ... ok
+test_query_gate_is_per_dataset_and_checks_nq (__main__.MeasurementTests.test_query_gate_is_per_dataset_and_checks_nq) ... ok
+test_query_ratios_use_geometric_mean (__main__.MeasurementTests.test_query_ratios_use_geometric_mean) ... ok
+test_relative_and_absolute_memory_limits (__main__.MeasurementTests.test_relative_and_absolute_memory_limits) ... ok
+test_relative_recall_gate_is_stricter_than_absolute_minimum (__main__.MeasurementTests.test_relative_recall_gate_is_stricter_than_absolute_minimum) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.001s
+
+OK

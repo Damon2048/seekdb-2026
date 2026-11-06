@@ -1,0 +1,38 @@
+{
+  "before_restart_results": {
+    "cuvs_10": {
+      "all_ids_legal": true,
+      "count": 10,
+      "ids_sha256": "fdfdfd288fb2a671f8593a5840f70912ba26c5fd25202b882c9d65362d822789",
+      "top1_correct": true,
+      "unique_count": 10
+    },
+    "cuvs_100": {
+      "all_ids_legal": true,
+      "count": 100,
+      "ids_sha256": "18e58d09be69af6a4a24b068f9a7b11b22553a223369ae9e7fd77c3c9a801c7c",
+      "top1_correct": true,
+      "unique_count": 100
+    },
+    "vsag_10": {
+      "all_ids_legal": true,
+      "count": 10,
+      "ids_sha256": "fdfdfd288fb2a671f8593a5840f70912ba26c5fd25202b882c9d65362d822789",
+      "top1_correct": true,
+      "unique_count": 10
+    },
+    "vsag_100": {
+      "all_ids_legal": true,
+      "count": 100,
+      "ids_sha256": "18e58d09be69af6a4a24b068f9a7b11b22553a223369ae9e7fd77c3c9a801c7c",
+      "top1_correct": true,
+      "unique_count": 100
+    }
+  },
+  "cleanup_wait_seconds": 30,
+  "ids_sha256": "93ee35e1ae5a0819fd303a7a77e4640f870aa0004dd901fe6884b4bc73d19db8",
+  "query_top1_id": -2900070,
+  "raw_state_sha256": "61521b73d3c35b6d814626be47d9622680350dab656a11cdf6db5e100e7d0eb7",
+  "restart_passed": true,
+  "rows": 1024
+}

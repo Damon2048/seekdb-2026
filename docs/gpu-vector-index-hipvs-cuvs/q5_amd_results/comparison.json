@@ -1,0 +1,29 @@
+{
+  "build_speedup": 3.3480205955301563,
+  "conditional_performance_points": {
+    "build": 14,
+    "query": 2
+  },
+  "measured_gate_failures": [],
+  "note": "Local estimates only; dataset names identify any public/synthetic surrogate. GPU profiler, ancestry, complete resource gates and stability must be verified separately.",
+  "official_score": null,
+  "pairs": [
+    {
+      "build_speedup": 3.7277032431912036,
+      "measured_gate_failures": [],
+      "name": "SIFT250K-public-prefix",
+      "query_speedup": 5.503865801293198,
+      "reference_slot": "SIFT250K",
+      "weight": 0.4
+    },
+    {
+      "build_speedup": 3.116635265463843,
+      "measured_gate_failures": [],
+      "name": "Gaussian256-250K-independent",
+      "query_speedup": 4.513015673384194,
+      "reference_slot": "Hidden250K",
+      "weight": 0.6
+    }
+  ],
+  "query_speedup": 4.88592998780111
+}

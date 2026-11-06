@@ -1,0 +1,11 @@
+module-layer check: cross-module includes 9469, violations 0 (baseline 0, new 0)
+architecture coverage check: C/C++ files 7526, unscanned 0
+domain-boundary check: cross-domain includes 741, violations 0 (baseline 0, new 0)
+api-bridge check: implementation includes 0 (baseline 0, new 0)
+api-bridge consumer check: bridge includes 0 (baseline 0, new 0)
+api-bridge artifact check: files 0 (baseline 0, new 0)
+compatibility escape-hatch check: forbidden files 0
+protected-module external-interface check: violations 0
+public-quarantine consumer check: direct includes 0 (baseline 0, residual 0, new 0, stale 0)
+domains: composition=src/observer/composition, data_plane=src/logservice, data_plane=src/storage, data_plane_api=src/data_plane, data_plane_bridge=src/data_plane/api/data_plane/bridge, query=src/sql, query_api=src/query, query_bridge=src/query/api/query/bridge
+[OK] no new layer, domain-boundary, protected-consumer, API-bridge, bridge-consumer, bridge-artifact, or public-quarantine-consumer violations

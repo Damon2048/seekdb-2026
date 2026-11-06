@@ -1,0 +1,51 @@
+{
+  "build_seconds": 22.05609013698995,
+  "commit": "634888d9b037153fa143d2c913ba4b25503e1d62",
+  "complete": true,
+  "database": "q5_bench_ebaef80120094794a4bfbc749c4056ec",
+  "dataset": {
+    "base_tsv_sha256": "3a1d06e29edde29399a317152fd7e010309d3d18d592622943e031eebe2fbf83",
+    "dim": 256,
+    "format": "float32/l2",
+    "ids_sha256": "bfea7d6c0baeec93c3113c21573e8c368bf661cba2fbadaa815faf34f0ce5fb1",
+    "name": "Gaussian256-250K-independent",
+    "nq": 4096,
+    "queries_sha256": "931ce5c534c3d4bee1ff0f7607f2de654d32804a0a55f356eeeacc20ffcebd56",
+    "rows": 250000,
+    "source_base_sha256": "ad4b080f1c84e84717e23b738f20edc64f1fdc46d5365119ed3d93117ec8ff42",
+    "source_queries_sha256": "57928f6cae5908a8aa1498ab79ce006c90b602b0b4e2a1574ac3105fe59453f9"
+  },
+  "ddl_seconds": 22.019020941108465,
+  "dirty": false,
+  "first_query_seconds": 0.03706919588148594,
+  "groups": {
+    "10": {
+      "integrity": true,
+      "nq": 4096,
+      "p95_seconds": 0.008528012782335281,
+      "qps": 125.39210435810799,
+      "recall": 0.983349609375,
+      "seconds": 32.66553361527622
+    },
+    "100": {
+      "integrity": true,
+      "nq": 4096,
+      "p95_seconds": 0.008653324097394943,
+      "qps": 122.74675622751937,
+      "recall": 0.9477392578125,
+      "seconds": 33.369517255574465
+    }
+  },
+  "label": "baseline",
+  "library": "cuvs",
+  "results_sha256": "3b53f7618cebc02d16cc4ca20b99d30ce642d51b1dda0f08cf5505be19781524",
+  "sampled_host_peak_bytes": 3643863040,
+  "sampled_vram_peak_bytes": 926904320,
+  "source_sha256": {
+    "src/oblib/lib/vector/ob_vsag_adaptor.cpp": "febc6b620503bcfcfed543f10484249aad5b676e0d28053113849f26fcb6a2e7",
+    "tools/hipvs_bridge/build.sh": "6664a4d00895187fa0eea287db186574d10b3b297680586d353ae552590ff426",
+    "tools/hipvs_bridge/seekdb_cuvs_bridge.c": "296fafff4bd8d86ff2222840d44a23f56ba687acd1393879c8a0e922e7620b3e",
+    "tools/hipvs_bridge/seekdb_cuvs_bridge.h": "d171cd16e1f89b3ad1e86332aafebdd1da1a2c33793bc0d43ee01e09e6a0faab"
+  },
+  "timing": "persistent mysql; includes one sentinel SELECT per request"
+}

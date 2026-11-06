@@ -1,0 +1,95 @@
+{
+  "kernels_name_count_total_seconds": [
+    [
+      "void cuvs::neighbors::nn_descent::detail::local_join_kernel<512, int, cuvs::neighbors::nn_descent::detail::InternalID_t<int>, raft::identity_op>(int const*, int const*, HIP_vector_type<int, 2u> const*, int const*, int const*, HIP_vector_type<int, 2u> const*, int, __half const*, int, cuvs::neighbors::nn_descent::detail::InternalID_t<int>*, float*, int, int*, float*, cuvsDistanceType, raft::identity_op, unsigned long, unsigned long)",
+      10,
+      0.799475228
+    ],
+    [
+      "void cuvs::neighbors::cagra::detail::graph::(anonymous namespace)::kern_prune<1024, unsigned int>(unsigned int const*, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned char*, unsigned int*, unsigned long*)",
+      1,
+      0.052430538
+    ],
+    [
+      "void cuvs::neighbors::nn_descent::detail::add_rev_edges_kernel<int>(int const*, int*, int, HIP_vector_type<int, 2u>*)",
+      20,
+      0.023320156
+    ],
+    [
+      "void cuvs::neighbors::cagra::detail::graph::(anonymous namespace)::kern_sort<float, unsigned int, 2>(float const*, unsigned int, unsigned int, unsigned int*, unsigned int, unsigned int, cuvsDistanceType)",
+      1,
+      0.01408419
+    ],
+    [
+      "void cuvs::neighbors::cagra::detail::multi_cta_search::search_kernel<64u, cuvs::neighbors::cagra::detail::dataset_descriptor_base_t<float, unsigned int, float>, cuvs::neighbors::filtering::none_sample_filter>(cuvs::neighbors::cagra::detail::dataset_descriptor_base_t<float, unsigned int, float>::INDEX_T*, cuvs::neighbors::cagra::detail::dataset_descriptor_base_t<float, unsigned int, float>::DISTANCE_T*, cuvs::neighbors::cagra::detail::dataset_descriptor_base_t<float, unsigned int, float> const*, cuvs::neighbors::cagra::detail::dataset_descriptor_base_t<float, unsigned int, float>::DATA_T const*, cuvs::neighbors::cagra::detail::dataset_descriptor_base_t<float, unsigned int, float>::INDEX_T const*, unsigned int, unsigned int, unsigned long, cuvs::neighbors::cagra::detail::dataset_descriptor_base_t<float, unsigned int, float>::INDEX_T const*, unsigned int, unsigned int, cuvs::neighbors::cagra::detail::dataset_descriptor_base_t<float, unsigned int, float>::INDEX_T*, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int*, cuvs::neighbors::filtering::none_sample_filter)",
+      2,
+      0.002133851
+    ],
+    [
+      "void raft::linalg::detail::map_kernel<8, false, __half, unsigned long, raft::const_op<__half>>(__half*, unsigned long, raft::const_op<__half>)",
+      1,
+      0.001333527
+    ],
+    [
+      "void cuvs::neighbors::nn_descent::detail::preprocess_data_kernel<float>(float const*, __half*, int, float*, unsigned long, cuvsDistanceType)",
+      3,
+      0.000852125
+    ],
+    [
+      "__amd_rocclr_fillBufferAligned",
+      7,
+      0.000506362
+    ],
+    [
+      "void cuvs::neighbors::cagra::detail::graph::(anonymous namespace)::kern_make_rev_graph<unsigned int>(unsigned int const*, unsigned int*, unsigned int*, unsigned int, unsigned int)",
+      32,
+      0.000429282
+    ],
+    [
+      "void raft::linalg::detail::map_kernel<4, false, float, unsigned long, raft::const_op<float>>(float*, unsigned long, raft::const_op<float>)",
+      11,
+      0.000339802
+    ],
+    [
+      "void raft::linalg::detail::map_kernel<4, false, int, long, raft::const_op<int>>(int*, long, raft::const_op<int>)",
+      1,
+      6.496e-05
+    ],
+    [
+      "void cuvs::neighbors::cagra::detail::kern_topk_cta_11<8, 2, 128, 32, unsigned int>(unsigned int, unsigned int, unsigned int, unsigned int const*, unsigned int, unsigned int const*, unsigned int, unsigned int*, unsigned int, unsigned int*, unsigned int, unsigned char*, unsigned int*, bool)",
+      1,
+      5.464e-05
+    ],
+    [
+      "void cuvs::neighbors::cagra::detail::kern_topk_cta_11<8, 2, 32, 32, unsigned int>(unsigned int, unsigned int, unsigned int, unsigned int const*, unsigned int, unsigned int const*, unsigned int, unsigned int*, unsigned int, unsigned int*, unsigned int, unsigned char*, unsigned int*, bool)",
+      1,
+      4.1e-05
+    ],
+    [
+      "__amd_rocclr_copyBuffer",
+      7,
+      2.676e-05
+    ],
+    [
+      "void raft::linalg::detail::map_kernel<4, false, int, unsigned long, raft::const_op<int>>(int*, unsigned long, raft::const_op<int>)",
+      1,
+      1.188e-05
+    ],
+    [
+      "void cuvs::neighbors::cagra::detail::multi_cta_search::set_value_batch_kernel<unsigned int>(unsigned int*, unsigned long, unsigned int, unsigned long, unsigned long)",
+      2,
+      9.2e-06
+    ],
+    [
+      "__amd_rocclr_initHeap",
+      1,
+      3.88e-06
+    ],
+    [
+      "void cuvs::neighbors::cagra::detail::standard_dataset_descriptor_init_kernel<(cuvsDistanceType)0, 16u, 256u, float, unsigned int, float>(cuvs::neighbors::cagra::detail::dataset_descriptor_base_t<float, unsigned int, float>*, float const*, unsigned int, unsigned int, unsigned int)",
+      1,
+      3.44e-06
+    ]
+  ],
+  "scope": "Bridge-only rocprofv3 kernel trace; not SQL profiler certification"
+}

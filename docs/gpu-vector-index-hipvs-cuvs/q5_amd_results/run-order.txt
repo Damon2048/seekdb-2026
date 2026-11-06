@@ -1,0 +1,12 @@
+START 2026-11-06T11:05:04Z baseline-sift-submission baseline sift cuvs
+DONE 2026-11-06T11:06:29Z baseline-sift-submission baseline sift cuvs
+START 2026-11-06T11:06:29Z candidate-sift-submission candidate sift cuvs
+DONE 2026-11-06T11:06:51Z candidate-sift-submission candidate sift cuvs
+START 2026-11-06T11:06:51Z candidate-gaussian-submission candidate gaussian4096 cuvs
+DONE 2026-11-06T11:07:25Z candidate-gaussian-submission candidate gaussian4096 cuvs
+START 2026-11-06T11:07:25Z baseline-gaussian-submission baseline gaussian4096 cuvs
+DONE 2026-11-06T11:09:06Z baseline-gaussian-submission baseline gaussian4096 cuvs
+START 2026-11-06T11:09:06Z cpu-sift-submission candidate sift vsag
+DONE 2026-11-06T11:10:37Z cpu-sift-submission candidate sift vsag
+START 2026-11-06T11:10:37Z cpu-gaussian-submission candidate gaussian4096 vsag
+DONE 2026-11-06T11:13:53Z cpu-gaussian-submission candidate gaussian4096 vsag

@@ -1,0 +1,40 @@
+{
+  "baseline-gaussian": {
+    "exit_code_raw": 15,
+    "pid": 39450,
+    "requested_signal": "SIGTERM"
+  },
+  "baseline-sift": {
+    "exit_code_raw": 15,
+    "pid": 29448,
+    "requested_signal": "SIGTERM"
+  },
+  "candidate-gaussian": {
+    "cpu_fallback_log_count": 0,
+    "exit_code_raw": 15,
+    "gpu_snapshot_log": [
+      "[2026-11-06 11:07:10.013241] INFO  [LIB] ob_cuvs_serialize (ob_vsag_adaptor.cpp:475) [38392][T1_PX_G0][Y100B427F000001-00065F999C471ECF-0-0] [lt=13] [OBVSAG][cuVS] serialized GPU CAGRA snapshot(key=0x70f8ae148000, n=250000, dim32=256, built=true, build_us=2000926, graph_bytes=288001713)"
+    ],
+    "pid": 38250,
+    "requested_signal": "SIGTERM"
+  },
+  "candidate-sift": {
+    "cpu_fallback_log_count": 0,
+    "exit_code_raw": 15,
+    "gpu_snapshot_log": [
+      "[2026-11-06 11:06:40.076707] INFO  [LIB] ob_cuvs_serialize (ob_vsag_adaptor.cpp:475) [38158][T1_PX_G0][Y100B427F000001-00065F999B291FF8-0-0] [lt=21] [OBVSAG][cuVS] serialized GPU CAGRA snapshot(key=0x7098fe433000, n=250000, dim32=128, built=true, build_us=1863304, graph_bytes=160001713)"
+    ],
+    "pid": 38023,
+    "requested_signal": "SIGTERM"
+  },
+  "cpu-gaussian": {
+    "exit_code_raw": 15,
+    "pid": 48242,
+    "requested_signal": "SIGTERM"
+  },
+  "cpu-sift": {
+    "exit_code_raw": 15,
+    "pid": 48045,
+    "requested_signal": "SIGTERM"
+  }
+}

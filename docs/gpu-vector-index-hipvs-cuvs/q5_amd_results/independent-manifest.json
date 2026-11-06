@@ -1,0 +1,12 @@
+{
+  "base_tsv_sha256": "ee211764962320d2e057b0b0a54407f2c72985202cb321be2bcabde0d5b201da",
+  "dim": 256,
+  "format": "float32/l2",
+  "ids_sha256": "71afb7e2117b762cab4190aa2533fde2325f5dafdd78a8615debe3e1b8259773",
+  "name": "Gaussian256-independent-queries-diagnostic",
+  "nq": 512,
+  "queries_sha256": "f503777b1174b831ee56d885fa4e6d3e0a8e32c153eeed9acf90537c8b7e4327",
+  "rows": 250000,
+  "source_base_sha256": "ad4b080f1c84e84717e23b738f20edc64f1fdc46d5365119ed3d93117ec8ff42",
+  "source_queries_sha256": "b016da4f02b3656ea8954f795df5bfdddca0c189d89fc3f5616634fa2c1208d2"
+}

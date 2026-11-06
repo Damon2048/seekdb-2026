@@ -1,0 +1,24 @@
+{
+  "build_seconds": 16.146348480135202,
+  "deserialize_seconds": 0.2578710578382015,
+  "dim": 256,
+  "groups": {
+    "10": {
+      "p95_seconds": 0.0036681849509477616,
+      "qps": 275.02922582381444,
+      "recall": 0.9458984375
+    },
+    "100": {
+      "p95_seconds": 0.0039044822566211223,
+      "qps": 264.58090087741425,
+      "recall": 0.89875
+    }
+  },
+  "library": "/root/seekdb-q5/baseline-bridge/libseekdb_cuvs_bridge.so",
+  "note": "Bridge-only diagnostic; not end-to-end DDL or official score",
+  "nq": 512,
+  "rows": 250000,
+  "sampled_host_peak_bytes": 2171879424,
+  "sampled_vram_peak_bytes": 861990912,
+  "serialize_seconds": 0.46121284924447536
+}

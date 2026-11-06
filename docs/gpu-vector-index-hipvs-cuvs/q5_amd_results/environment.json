@@ -1,0 +1,19 @@
+{
+  "cpu_max": "1600000 100000",
+  "fixed_libraries": {
+    "libcuvs.so": "5ccf012af5923c687cd2d22149740a410ca69e0aa51223a6386ba6fc129c967a",
+    "libcuvs_c.so": "b63211897276e0a6911bb534fe77c8b0b59f31c50af1df2f108845f06ad46ebf"
+  },
+  "gpu_device_id": "0x744b",
+  "gpu_vram_bytes": 51522830336,
+  "memory_max_bytes": 59055800320,
+  "recorded_utc": "2026-11-06T10:41:22.732249+00:00",
+  "rocm": "7.2.4",
+  "versions": {
+    "cmake": "cmake version 3.31.10",
+    "cmake_selected_cxx_compiler": "Clang 17.0.6 (project-provided frozen devtools)",
+    "gcc": "g++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "numpy": "2.4.6",
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)"
+  }
+}

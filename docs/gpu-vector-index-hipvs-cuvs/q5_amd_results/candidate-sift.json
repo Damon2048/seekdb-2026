@@ -1,0 +1,52 @@
+{
+  "build_seconds": 5.414443749934435,
+  "commit": "634888d9b037153fa143d2c913ba4b25503e1d62",
+  "complete": true,
+  "database": "q5_bench_488aed9f0bd14ab5b19b3df5c569d6d8",
+  "dataset": {
+    "base_tsv_sha256": "1b689b4ad1bd42f91063e787a149fa14c34858728a9f03043813074f7c1c17bc",
+    "dim": 128,
+    "format": "float32/l2",
+    "ids_sha256": "69999d6fcf29c7bc8992414f97af6caf09cc9619fb3b69c8f06e804691689c20",
+    "name": "SIFT250K-public-prefix",
+    "nq": 4096,
+    "queries_sha256": "dc29d745d0ae9adf81e64342552cb0cd846ed0522ebf3b4c0abe591c0db207e0",
+    "rows": 250000,
+    "source_base_sha256": "fc9bf0ddbd9e5e810dd35cf1edeec6edbad10c50206321a04d7f77fb9219c28c",
+    "source_queries_sha256": "fb5b67515be0378ca691e11ab68c18100e19b9902e6f78b1f6b6e543d074ae04"
+  },
+  "ddl_seconds": 5.399892553687096,
+  "dirty": true,
+  "first_query_seconds": 0.014551196247339249,
+  "groups": {
+    "10": {
+      "integrity": true,
+      "nq": 4096,
+      "p95_seconds": 0.001265278086066246,
+      "qps": 868.2693835071403,
+      "recall": 0.999951171875,
+      "seconds": 4.717429956421256
+    },
+    "100": {
+      "integrity": true,
+      "nq": 4096,
+      "p95_seconds": 0.0015998855233192444,
+      "qps": 667.5365048546311,
+      "recall": 0.9999853515625,
+      "seconds": 6.135994017124176
+    }
+  },
+  "label": "candidate",
+  "library": "cuvs",
+  "results_sha256": "50799e9956bf28c39ca62e575ba57cf4c8e18f2f4585c4a3810cea61ccead43c",
+  "sampled_host_peak_bytes": 1716629504,
+  "sampled_vram_peak_bytes": 640311296,
+  "source_sha256": {
+    "src/oblib/lib/vector/cuvs_worker.h": "9cf92ff41254a3c79f684079583bb69dbf38bc768601882aea6ba0ec024b0a2e",
+    "src/oblib/lib/vector/ob_vsag_adaptor.cpp": "afde3631182f5577a2e48599baefe93c6797a3149b076dda94b4e16ff383ac97",
+    "tools/hipvs_bridge/build.sh": "704284db538dc1896485be5100e7f78bc270d5129741222497fba9e4929ebf22",
+    "tools/hipvs_bridge/seekdb_cuvs_bridge.c": "b02987cf81c8ca20633cd342aae604e98b3a4e9f94a9b4e87bc9f7c3666adf7e",
+    "tools/hipvs_bridge/seekdb_cuvs_bridge.h": "4d3fbb2c22fde125842fba2338a64738864b0850d57c517385568e9cb00a2f76"
+  },
+  "timing": "persistent mysql; includes one sentinel SELECT per request"
+}
