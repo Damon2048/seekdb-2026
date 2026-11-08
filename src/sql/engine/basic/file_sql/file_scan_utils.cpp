@@ -384,18 +384,55 @@ std::string lower(std::string s)
   }
   return s;
 }
+constexpr size_t MAX_COLUMN_NAME_BYTES = 256;
+
+void validate_column_name(const std::string &name)
+{
+  require(!name.empty() && name.size() <= MAX_COLUMN_NAME_BYTES && utf8(name) &&
+              name.find('\0') == std::string::npos,
+          "invalid file column name");
+}
+
 void validate_columns(const std::vector<Column> &cols)
 {
   require(!cols.empty() && cols.size() <= MAX_COLUMNS,
           "file SQL column count must be between 1 and 1024");
   std::map<std::string, bool> names;
   for (const auto &c : cols) {
-    require(!c.name.empty() && c.name.size() <= 256 && utf8(c.name) &&
-                c.name.find('\0') == std::string::npos,
-            "invalid file column name");
+    validate_column_name(c.name);
     require(names.emplace(lower(c.name), true).second, "duplicate file column name: " + c.name);
   }
 }
+
+void deduplicate_csv_header(std::vector<Cell> &header)
+{
+  // Reserve every original name before assigning suffixes, including names
+  // that appear later in the header. Zero marks a first occurrence.
+  std::map<std::string, size_t> names;
+  for (const auto &cell : header) {
+    validate_column_name(cell.text);
+    names.try_emplace(lower(cell.text), 0);
+  }
+  for (auto &cell : header) {
+    auto &next_suffix = names.at(lower(cell.text));
+    if (next_suffix == 0) {
+      next_suffix = 1;
+    } else {
+      std::string candidate;
+      do {
+        const std::string suffix = "_" + std::to_string(next_suffix++);
+        size_t prefix = std::min(cell.text.size(), MAX_COLUMN_NAME_BYTES - suffix.size());
+        while (prefix < cell.text.size() &&
+               (static_cast<unsigned char>(cell.text[prefix]) & 0xc0) == 0x80) {
+          --prefix;
+        }
+        candidate = cell.text.substr(0, prefix) + suffix;
+      } while (!names.try_emplace(lower(candidate), 1).second);
+      cell.text = std::move(candidate);
+    }
+  }
+}
+
 struct BinaryWriter {
   std::string data = "SEEKFILE1";
   void num(uint64_t n)
@@ -909,6 +946,7 @@ struct FileReader::Impl {
       std::vector<Cell> header;
       require(csv(header), "missing CSV header");
       require(header.size() == spec.columns.size(), "CSV header changed");
+      deduplicate_csv_header(header);
       for (size_t i = 0; i < header.size(); ++i) {
         require(header[i].text == spec.columns[i].name, "CSV header changed");
       }
@@ -1025,6 +1063,9 @@ int infer(ScanSpec &s, const std::string &root, std::string &error, const std::f
     try {
       if (s.format == Format::CSV) {
         if (p.csv(cells)) {
+          if (s.options.header) {
+            deduplicate_csv_header(cells);
+          }
           for (size_t i = 0; i < cells.size(); ++i) {
             s.columns.push_back(
                 {s.options.header ? cells[i].text : "column" + std::to_string(i), Kind::NIL, 0});

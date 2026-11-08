@@ -37,6 +37,7 @@ SELECT * FROM read_csv('/absolute/allowed/data/result.csv', delimiter=';', nulls
 
 - `read_csv(path [, name=value ...])`：支持 `header`（默认 true）、`delimiter`／`delim`／`sep`、`quote`、`escape`、`nullstr`／`null`／`null_text` 和 `sample_size`。也支持 `name => value`。不接受重复或未知选项。
 - CSV 默认 UTF-8、逗号分隔、双引号包围、双引号重复转义，未加引号的空字段为 NULL。加引号的空字符串及 NULL 文本保持字符串。支持 LF、CRLF、引号内换行、UTF-8 BOM；无表头时生成 `column0`、`column1` 等列名。
+- CSV 表头按 ASCII 大小写不敏感的规则识别重名。保留首次出现的列名，后续同名列使用 `_1`、`_2` 等后缀，跳过所有原始列名和已分配的名字。例如 `id,id,id_1` 生成 `id,id_2,id_1`，列顺序保持不变。
 - `read_json` 与 `read_ndjson` 等价，读取逐行扁平 JSON 对象。全量扫描建立字段并集；缺少的字段及 JSON null 输出 NULL。JSON 字符串保持字符串，合法日期／时间字符串可推断为对应 SQL 类型。拒绝对象或数组嵌套，错误包含文件、记录及行号。
 - CSV／JSONL 必须全量推断，只支持 `sample_size=-1`。推断时只保留 Schema 和当前记录，后续执行重新流式扫描同一文件。
 - 类型包括 BIGINT、DOUBLE、BOOLEAN（SQL MySQL 结果类型为 TINYINT）、VARCHAR、DATE、DATETIME 和 NULL。类型宽化与行顺序无关：NULL 不改变其他类型；整数与小数合并为 DOUBLE；DATE 与 DATETIME 合并为 DATETIME；不兼容类型合并为 VARCHAR。超出 int64 范围的整数保留为 VARCHAR，避免静默溢出或舍入；日期按实际月份和闰年校验。

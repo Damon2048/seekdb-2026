@@ -42,3 +42,13 @@ empty	NULL	YES		NULL	EMPTY
 ERROR 0A000: file SQL: enable_file_sql is OFF not supported
 n
 0
+n
+2
+id	second_value	id_1	id_3
+1	one	1	1.25
+2	two	0	2.5
+Field	Type	Null	Key	Default	Extra
+id	BIGINT	YES		NULL	EMPTY
+ID_2	VARCHAR	YES		NULL	EMPTY
+id_1	TINYINT	YES		NULL	EMPTY
+id_3	DOUBLE	YES		NULL	EMPTY

@@ -105,6 +105,52 @@ TEST(FileScanUtils, full_file_numeric_boundaries_and_temporal_validation)
   EXPECT_EQ(Kind::DOUBLE, widen(Kind::BIGINT, Kind::DOUBLE));
   EXPECT_EQ(Kind::DATETIME, widen(Kind::DATE, Kind::DATETIME));
 }
+
+TEST(FileScanUtils, csv_duplicate_headers_keep_column_positions_on_rescan)
+{
+  FileSqlFixture f;
+  const auto spec = f.schema(f.write("duplicates.csv",
+      "ID,id,id_1,id\n1,one,true,1.25\n2,two,false,2.5\n"));
+  ASSERT_EQ(4, spec.columns.size());
+  EXPECT_EQ(2, spec.rows);
+  EXPECT_EQ("ID", spec.columns[0].name);
+  EXPECT_EQ("id_2", spec.columns[1].name);
+  EXPECT_EQ("id_1", spec.columns[2].name);
+  EXPECT_EQ("id_3", spec.columns[3].name);
+  EXPECT_EQ(Kind::BIGINT, spec.columns[0].kind);
+  EXPECT_EQ(Kind::VARCHAR, spec.columns[1].kind);
+  EXPECT_EQ(Kind::BOOLEAN, spec.columns[2].kind);
+  EXPECT_EQ(Kind::DOUBLE, spec.columns[3].kind);
+
+  FileReader reader;
+  ASSERT_EQ(OB_SUCCESS, reader.open(spec, f.directory, {3, 1})) << reader.error();
+  std::vector<Cell> row;
+  ASSERT_EQ(OB_SUCCESS, reader.next(row));
+  ASSERT_EQ(2, row.size());
+  EXPECT_EQ("1.25", row[0].text);
+  EXPECT_EQ("one", row[1].text);
+  ASSERT_EQ(OB_SUCCESS, reader.rewind()) << reader.error();
+  ASSERT_EQ(OB_SUCCESS, reader.next(row));
+  EXPECT_EQ("one", row[1].text);
+}
+
+TEST(FileScanUtils, csv_duplicate_header_suffix_preserves_utf8_at_name_limit)
+{
+  FileSqlFixture f;
+  const std::string prefix(253, 'x');
+  const auto name = prefix + "雪";
+  const auto spec = f.schema(f.write("long-name.csv", name + "," + name + "\n1,2\n"));
+  ASSERT_EQ(2, spec.columns.size());
+  EXPECT_EQ(name, spec.columns[0].name);
+  EXPECT_EQ(prefix + "_1", spec.columns[1].name);
+  FileReader reader;
+  ASSERT_EQ(OB_SUCCESS, reader.open(spec, f.directory, {1})) << reader.error();
+  std::vector<Cell> row;
+  ASSERT_EQ(OB_SUCCESS, reader.next(row));
+  ASSERT_EQ(1, row.size());
+  EXPECT_EQ("2", row[0].text);
+}
+
 TEST(FileScanUtils, jsonl_union_missing_fields_conflicts_and_rejected_nesting)
 {
   FileSqlFixture f;
