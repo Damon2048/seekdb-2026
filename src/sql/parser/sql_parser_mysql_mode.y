@@ -395,7 +395,7 @@ END_P SET_VAR DELIMITER
 %type <node> update_asgn_list update_asgn_factor
 %type <node> update_basic_stmt delete_basic_stmt
 %type <node> table_element_list table_element column_definition column_definition_ref column_definition_list column_name_list
-%type <node> file_sql_table file_sql_args file_sql_arg file_sql_reader file_copy_stmt file_copy_source opt_file_copy_options file_copy_options file_copy_option
+%type <node> file_sql_table file_sql_args file_sql_arg file_sql_option_name file_sql_reader file_copy_stmt file_copy_source opt_file_copy_options file_copy_options file_copy_option
 %type <node> ai_column_options_clause ai_column_options ai_column_option
 %type <node> opt_generated_keyname opt_generated_option_list opt_generated_column_attribute_list generated_column_attribute opt_storage_type
 %type <node> data_type special_table_type opt_if_not_exists opt_if_exists opt_charset collation opt_collation cast_data_type
@@ -11313,11 +11313,18 @@ file_sql_reader '(' file_sql_args ')'
 | file_sql_reader '(' file_sql_args ')' AS relation_name
 { merge_nodes($$,result,T_FILE_SQL_ARGS,$3); malloc_non_terminal_node($$,result->malloc_pool_,T_FILE_SQL_TABLE,3,$1,$$,$6); $$->is_tree_not_param_=1; }
 ;
-file_sql_args: file_sql_arg { $$=$1; }
+file_sql_args: complex_string_literal { $$=$1; }
 | file_sql_args ',' file_sql_arg { malloc_non_terminal_node($$,result->malloc_pool_,T_LINK_NODE,2,$1,$3); }
 ;
-file_sql_arg: expr { $$=$1; }
-| column_name FILE_SQL_ARROW expr { malloc_non_terminal_node($$,result->malloc_pool_,T_FILE_SQL_OPTION,2,$1,$3); }
+file_sql_arg:
+file_sql_option_name COMP_EQ expr
+{ malloc_non_terminal_node($$,result->malloc_pool_,T_FILE_SQL_OPTION,2,$1,$3); }
+| file_sql_option_name FILE_SQL_ARROW expr
+{ malloc_non_terminal_node($$,result->malloc_pool_,T_FILE_SQL_OPTION,2,$1,$3); }
+;
+file_sql_option_name:
+column_name { $$=$1; }
+| NULLX { (void)$1; make_name_node($$, result->malloc_pool_, "null"); }
 ;
 file_copy_stmt:
 COPY file_copy_source TO STRING_VALUE opt_file_copy_options

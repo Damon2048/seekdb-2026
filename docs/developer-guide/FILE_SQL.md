@@ -35,7 +35,7 @@ SELECT * FROM read_csv('/absolute/allowed/data/result.csv', delimiter=';', nulls
 
 ## 接口与类型
 
-- `read_csv(path [, name=value ...])`：支持 `header`（默认 true）、`delimiter`／`delim`／`sep`、`quote`、`escape`、`nullstr`／`null`／`null_text` 和 `sample_size`。也支持 `name => value`。不接受重复或未知选项。
+- `read_csv(path [, name=value ...])`：支持 `header`（默认 true）、`delimiter`／`delim`／`sep`、`quote`、`escape`、`nullstr`／`null`／`null_text` 和 `sample_size`。也支持 `name => value`。路径后的参数须具名，额外的位置参数返回语法错误 1064。重复或未知选项会被拒绝。
 - CSV 默认 UTF-8、逗号分隔、双引号包围、双引号重复转义，未加引号的空字段为 NULL。加引号的空字符串及 NULL 文本保持字符串。支持 LF、CRLF、引号内换行、UTF-8 BOM；无表头时生成 `column0`、`column1` 等列名。
 - CSV 表头按 ASCII 大小写不敏感的规则识别重名。保留首次出现的列名，后续同名列使用 `_1`、`_2` 等后缀，跳过所有原始列名和已分配的名字。例如 `id,id,id_1` 生成 `id,id_2,id_1`，列顺序保持不变。
 - `read_json` 与 `read_ndjson` 等价，读取逐行扁平 JSON 对象。全量扫描建立字段并集；缺少的字段及 JSON null 输出 NULL。JSON 字符串保持字符串，合法日期／时间字符串可推断为对应 SQL 类型。拒绝对象或数组嵌套，错误包含文件、记录及行号。

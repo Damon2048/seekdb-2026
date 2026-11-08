@@ -9,6 +9,8 @@ ERROR 0A000: file SQL: enable_file_sql is OFF not supported
 ERROR 0A000: file SQL: enable_file_sql is OFF not supported
 ordinary_sql
 1
+nonnull
+1
 n	nonnull	labels	total
 4	0	3	10
 n	total	low	high

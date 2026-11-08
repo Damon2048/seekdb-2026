@@ -26,6 +26,7 @@ TEST(FileSqlParser, readers_aliases_named_arguments_and_native_joins)
       "SELECT x.a FROM read_json('/tmp/x.jsonl') x LEFT JOIN read_parquet('/tmp/y.parquet') y ON "
       "x.id=y.id",
       "SELECT * FROM read_ndjson('/tmp/x',sample_size => -1)",
+      "SELECT * FROM read_csv(_utf8mb4'/tmp/x.csv',null='NULL',quote => '\"')",
       "SELECT file FROM glob('/tmp/*.csv')"};
   for (auto text : sql) {
     ObArenaAllocator allocator(ObModIds::TEST);
@@ -33,6 +34,21 @@ TEST(FileSqlParser, readers_aliases_named_arguments_and_native_joins)
     ParseResult result;
     ASSERT_EQ(OB_SUCCESS, parser.parse(text, result)) << text;
     EXPECT_GE(file_nodes(result.result_tree_, T_FILE_SQL_TABLE), 1);
+  }
+}
+TEST(FileSqlParser, reader_requires_a_path_followed_by_named_options)
+{
+  const char *sql[] = {
+      "SELECT * FROM read_csv('/tmp/x.csv', 'xml')",
+      "SELECT * FROM read_csv('/tmp/x.csv', header=true, false)",
+      "SELECT * FROM read_json('/tmp/x.jsonl', -1)",
+      "SELECT * FROM read_parquet(?)",
+      "SELECT * FROM glob()"};
+  for (auto text : sql) {
+    ObArenaAllocator allocator(ObModIds::TEST);
+    ObParser parser(allocator, DEFAULT_MYSQL_MODE);
+    ParseResult result;
+    EXPECT_EQ(OB_ERR_PARSE_SQL, parser.parse(text, result, STD_MODE, false, true)) << text;
   }
 }
 TEST(FileSqlParser, describe_copy_and_ordinary_names)
