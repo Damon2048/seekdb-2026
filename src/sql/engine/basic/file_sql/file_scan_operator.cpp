@@ -209,7 +209,10 @@ try
     ret = file_sql_check_sources(ctx_, ctx_.get_physical_plan_ctx()->get_phy_plan()->get_file_sql_sources());
   }
   if (OB_SUCC(ret)) {
-    ret = file_copy_->writer.finish();
+    ret = file_sql_security(*ctx_.get_my_session(), ctx_.get_allocator(), file_copy_->root);
+  }
+  if (OB_SUCC(ret)) {
+    ret = file_copy_->writer.finish(file_copy_->root);
     if (OB_FAIL(ret)) { ret = file_sql_report(ret, file_copy_->writer.error()); }
   }
   return ret;

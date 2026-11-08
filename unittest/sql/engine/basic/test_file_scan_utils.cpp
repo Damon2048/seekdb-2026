@@ -249,7 +249,7 @@ TEST(FileScanUtils, secure_paths_glob_and_export_atomicity)
     ASSERT_EQ(OB_SUCCESS, writer.open(spec, f.directory));
     ASSERT_EQ(OB_SUCCESS, writer.row({{"NULL", false}, {"snow;\"\n雪", false}}));
     ASSERT_EQ(OB_SUCCESS, writer.row({{"", true}, {"", false}}));
-    ASSERT_EQ(OB_SUCCESS, writer.finish());
+    ASSERT_EQ(OB_SUCCESS, writer.finish(f.directory));
   }
   CsvWriter existing;
   EXPECT_EQ(OB_FILE_ALREADY_EXIST, existing.open(spec, f.directory));
@@ -460,7 +460,7 @@ TEST(FileScanUtils, export_does_not_replace_a_target_created_during_query)
     ASSERT_EQ(OB_SUCCESS, writer.row({{"1", false}}));
     EXPECT_EQ(OB_INVALID_ARGUMENT, writer.open(spec, f.directory));
     f.write("output.csv", "existing data\n");
-    EXPECT_EQ(OB_FILE_ALREADY_EXIST, writer.finish());
+    EXPECT_EQ(OB_FILE_ALREADY_EXIST, writer.finish(f.directory));
   }
   std::ifstream output(spec.path);
   std::string line;
@@ -498,8 +498,35 @@ TEST(FileScanUtils, export_preserves_bom_in_first_header)
   CsvWriter writer;
   ASSERT_EQ(OB_SUCCESS, writer.open(spec, f.directory));
   ASSERT_EQ(OB_SUCCESS, writer.row({{"value", false}}));
-  ASSERT_EQ(OB_SUCCESS, writer.finish());
+  ASSERT_EQ(OB_SUCCESS, writer.finish(f.directory));
   const auto imported = f.schema(spec.path);
   ASSERT_EQ(1, imported.columns.size());
   EXPECT_EQ(name, imported.columns[0].name);
+}
+
+TEST(FileScanUtils, export_rechecks_destination_before_publishing)
+{
+  FileSqlFixture f, outside;
+  ScanSpec spec;
+  spec.path = f.directory + "/output.csv";
+  spec.columns = {{"id", Kind::BIGINT, 0}};
+  {
+    CsvWriter writer;
+    ASSERT_EQ(OB_SUCCESS, writer.open(spec, f.directory));
+    ASSERT_EQ(OB_SUCCESS, writer.row({{"1", false}}));
+    EXPECT_EQ(OB_ERR_NO_PRIV_DIRECT_PATH_ACCESS, writer.finish(outside.directory));
+  }
+  EXPECT_NE(0, access(spec.path.c_str(), F_OK));
+
+  const auto moved = outside.directory + "/moved";
+  {
+    CsvWriter writer;
+    ASSERT_EQ(OB_SUCCESS, writer.open(spec, f.directory));
+    ASSERT_EQ(OB_SUCCESS, writer.row({{"1", false}}));
+    ASSERT_EQ(0, rename(f.directory.c_str(), moved.c_str()));
+    ASSERT_EQ(0, mkdir(f.directory.c_str(), 0700));
+    EXPECT_EQ(OB_ERR_NO_PRIV_DIRECT_PATH_ACCESS, writer.finish(f.directory));
+  }
+  EXPECT_NE(0, access(spec.path.c_str(), F_OK));
+  EXPECT_EQ(0, rmdir(moved.c_str()));
 }

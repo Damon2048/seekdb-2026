@@ -26,7 +26,7 @@ SET SESSION ai_column_strict_read=ON;
 
 模型和 Endpoint 仍使用 `dbms_ai_service` 注册。`AI_COMPLETE` 支持字符串、JSON 和数值结果列；`AI_EMBED` 对应 VECTOR。结果列必须允许 NULL，不能作为主键，也不能由业务 INSERT/UPDATE/LOAD DATA 直接赋值。隐式 INSERT 列表不包含 AI 结果列。
 
-只支持 `sync_mode='async'`；省略时仍为 async。`max_retries` 默认 2，必须为非负整数，表示初次尝试后的重试次数。表达式顶层须为 `AI_COMPLETE` 或 `AI_EMBED`，模型名为非空字符串常量；输入可以组合确定性标量表达式及普通列。禁止子查询、不确定性函数、AI 列或生成列依赖、嵌套模型调用和自引用。显式 Embedding 维度必须与目标 VECTOR 一致，写入时还会验证实际返回维度。
+只支持 `sync_mode='async'`；省略时仍为 async。`max_retries` 默认 2，必须为非负整数，表示初次尝试后的重试次数。表达式顶层须为 `AI_COMPLETE` 或 `AI_EMBED`，模型名为非空字符串常量；输入可以组合确定性标量表达式及普通列。禁止子查询、不确定性函数、AI 列或生成列依赖、嵌套模型调用和自引用。省略 `AI_EMBED` 的维度时，AI 列使用目标 VECTOR 的维度。显式指定的维度必须与目标 VECTOR 一致，写入时还会验证实际返回维度。
 
 同类型 AI 列可通过 MODIFY 修改规则；修改现有 AI 列的结果类型暂不支持。普通列与 AI 列之间不能通过 MODIFY 转换，应使用 ADD COLUMN。定义生成规则还需要创建者具有 ACCESS AI MODEL 权限；后台系统连接不能用来绕过该检查。没有实现 AI 列之间的链式依赖。
 

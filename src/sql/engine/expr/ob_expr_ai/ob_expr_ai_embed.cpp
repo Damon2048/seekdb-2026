@@ -16,6 +16,7 @@
 
 #define USING_LOG_PREFIX SQL_ENG
 #include "ob_expr_ai_embed.h"
+#include "query/ai/ai_column_context.h"
 #include "query/ai/ob_ai_endpoint_resolver.h"
 #include "share/rc/ob_server_runtime.h"
 
@@ -122,7 +123,8 @@ int ObExprAIEmbed::eval_ai_embed(const ObExpr &expr, ObEvalCtx &ctx, ObDatum &re
             expr.args_[MODEL_IDX]->datum_meta_, expr.args_[MODEL_IDX]->obj_meta_.has_lob_header(), model_id))
         || OB_FAIL(ObTextStringHelper::read_real_string_data(ctx.exec_ctx_, allocator, *content_arg,
             expr.args_[CONTENT_IDX]->datum_meta_, expr.args_[CONTENT_IDX]->obj_meta_.has_lob_header(), content))
-        || OB_FAIL(make_embed_config(allocator, nullptr == dim_arg ? 0 : dim_arg->get_int(), config))
+        || OB_FAIL(make_embed_config(allocator, nullptr == dim_arg
+            ? query::AiColumnExecutionGuard::embedding_dimension() : dim_arg->get_int(), config))
         || OB_FAIL(ObAIFuncUtils::get_ai_func_info(allocator, model_id, info))) {
       LOG_WARN("failed to prepare embedding request", K(ret));
     } else if (OB_ISNULL(service)) {
@@ -172,7 +174,7 @@ int ObExprAIEmbed::eval_ai_embed_batch(const ObExpr &expr, ObEvalCtx &ctx,
         ? expr.args_[DIM_IDX]->locate_expr_datumvector(ctx).at(row) : nullptr;
     ObString model_id;
     ObString text;
-    int64_t dimension = 0;
+    int64_t dimension = query::AiColumnExecutionGuard::embedding_dimension();
     if (model->is_null() || content->is_null()) {
       ret = null_rows.push_back(row);
     } else if (OB_NOT_NULL(dim) && (dim->is_null() || (dimension = dim->get_int()) <= 0)) {

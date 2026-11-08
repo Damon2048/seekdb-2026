@@ -31,7 +31,7 @@ TO '/absolute/allowed/data/result.csv'
 SELECT * FROM read_csv('/absolute/allowed/data/result.csv', delimiter=';', nullstr='NULL');
 ```
 
-`COPY table TO ...` 同样支持。目标必须不存在，导出先写同目录的独占临时文件，成功消费整个查询并检查源文件后才发布，失败清理临时文件。发布使用不覆盖已有文件的原子链接，避免并发创建时覆盖其他文件。
+`COPY table TO ...` 同样支持。目标必须不存在，导出先写同目录的独占临时文件。查询成功后会复查源文件、目标目录身份和当前的 `secure_file_priv`，然后使用不覆盖已有文件的原子链接发布。失败时清理临时文件。
 
 ## 接口与类型
 

@@ -95,7 +95,7 @@ class CsvWriter
   ~CsvWriter();
   int open(const ScanSpec &spec, const std::string &secure_root);
   int row(const std::vector<Cell> &cells);
-  int finish();
+  int finish(const std::string &secure_root);
   const std::string &error() const;
 
  private:

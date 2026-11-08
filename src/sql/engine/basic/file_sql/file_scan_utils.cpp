@@ -1208,6 +1208,21 @@ int discover(const std::string &pattern, const std::string &secure, std::vector<
   });
 }
 
+namespace
+{
+Fd export_parent(const std::string &path, const std::string &secure)
+{
+  const auto slash = path.find_last_of('/');
+  const auto root = root_path(secure);
+  const auto parent_path = lexical_path(slash == std::string::npos ? "." : path.substr(0, slash == 0 ? 1 : slash));
+  if (parent_path != root) {
+    relative(parent_path, root);
+  }
+  const auto parent = canonical(parent_path);
+  return walk(root, parent == root ? "" : relative(parent, root), true);
+}
+}  // namespace
+
 struct CsvWriter::Impl {
   Fd parent, fd;
   ScanSpec spec;
@@ -1292,12 +1307,7 @@ int CsvWriter::open(const ScanSpec &s, const std::string &secure)
     auto slash = s.path.find_last_of('/');
     p.name = slash == std::string::npos ? s.path : s.path.substr(slash + 1);
     require(!p.name.empty() && p.name != "." && p.name != "..", "invalid export filename");
-    auto root = root_path(secure);
-    auto parent_path = lexical_path(slash == std::string::npos ? "." : s.path.substr(0, slash == 0 ? 1 : slash));
-    if (parent_path != root) { relative(parent_path, root); }
-    auto parent = canonical(parent_path);
-    std::string rel = parent == root ? "" : relative(parent, root);
-    p.parent = walk(root, rel, true);
+    p.parent = export_parent(s.path, secure);
     struct stat st {
     };
     int exists = fstatat(p.parent.value, p.name.c_str(), &st, AT_SYMLINK_NOFOLLOW);
@@ -1331,13 +1341,20 @@ int CsvWriter::row(const std::vector<Cell> &cells)
 {
   return protect(impl_->error, [&] { impl_->row(cells); });
 }
-int CsvWriter::finish()
+int CsvWriter::finish(const std::string &secure)
 {
   auto &p = *impl_;
   return protect(p.error, [&] {
     require(p.fd.value >= 0 && !p.finished, "CSV export is not open");
     require(fsync(p.fd.value) == 0, "cannot sync CSV export");
-    if (linkat(p.parent.value, p.temp.c_str(), p.parent.value, p.name.c_str(), 0) != 0) {
+    // Reopen under the current policy. A directory fd remains valid even
+    // after its directory is moved outside secure_file_priv.
+    const auto destination = export_parent(p.spec.path, secure);
+    struct stat original{}, current{};
+    require(fstat(p.parent.value, &original) == 0 && fstat(destination.value, &current) == 0 &&
+                original.st_dev == current.st_dev && original.st_ino == current.st_ino,
+            "CSV export directory changed", OB_ERR_NO_PRIV_DIRECT_PATH_ACCESS);
+    if (linkat(p.parent.value, p.temp.c_str(), destination.value, p.name.c_str(), 0) != 0) {
       const int code = errno == EEXIST ? OB_FILE_ALREADY_EXIST : OB_IO_ERROR;
       throw Failure(code, "cannot publish CSV export");
     }

@@ -19,6 +19,12 @@ CALL dbms_ai_service.drop_ai_model('q21_completion');
 CALL dbms_ai_service.drop_ai_model('q21_embedding');
 --error 0,11118
 CALL dbms_ai_service.drop_ai_model('q21_rerank');
+SET ob_query_timeout = 10000000;
+CALL dbms_ai_service.create_ai_model('q21_completion', '{"type":"completion","model_name":"mock-completion"}');
+CALL dbms_ai_service.drop_ai_model('q21_completion');
+--error 11118
+CALL dbms_ai_service.drop_ai_model('q21_completion');
+SET ob_query_timeout = 60000000;
 CALL dbms_ai_service.create_ai_model('q21_completion', '{"type":"completion","model_name":"mock-completion"}');
 CALL dbms_ai_service.create_ai_model('q21_embedding', '{"type":"dense_embedding","model_name":"mock-embedding"}');
 CALL dbms_ai_service.create_ai_model('q21_rerank', '{"type":"rerank","model_name":"mock-rerank"}');

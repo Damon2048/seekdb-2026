@@ -200,6 +200,7 @@ int execute_column(ObIAllocator &allocator, const ObTableSchema &schema, const O
     ObTimeoutCtx timeout;
     if (OB_FAIL(timeout.set_timeout(75 * 1000 * 1000))) {}
     else {
+      query::AiColumnExecutionGuard::EmbeddingDimensionGuard dimension(info.dimension_);
       ObMySQLProxy::MySQLResult result;
       if (OB_FAIL(GCTX.sql_proxy_->read(result, sql.ptr()))) {}
       else if (OB_ISNULL(result.get_result())) { ret = OB_ERR_UNEXPECTED; }
