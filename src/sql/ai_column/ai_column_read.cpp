@@ -69,8 +69,8 @@ int ai_column_check_strict_read(ObExecContext &context, const ObIArray<uint64_t>
         if (OB_FAIL(inner->execute_read(sql.string(), result, true))) {}
         else if (OB_ISNULL(result.get_result())) { ret = OB_ERR_UNEXPECTED; }
         else if (OB_SUCCESS == (ret = result.get_result()->next())) {
-          ret = OB_ERR_UNSUPPORTED_ACTION_ON_GENERATED_COLUMN;
-          LOG_USER_ERROR(OB_ERR_UNSUPPORTED_ACTION_ON_GENERATED_COLUMN, "Reading an AI COLUMN containing rows that are not READY");
+          ret = OB_ERR_AI_COLUMN_NOT_READY;
+          LOG_USER_ERROR(OB_ERR_AI_COLUMN_NOT_READY, read_ids.at(i), read_ids.at(i + 1));
         } else if (ret == OB_ITER_END) { ret = OB_SUCCESS; }
       }
     }

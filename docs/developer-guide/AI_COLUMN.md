@@ -44,7 +44,7 @@ SET SESSION ai_column_strict_read=ON;
 - 同行同次变更的一组 AI 列全部达到终态后，通过一个原生 UPDATE 事务发布结果与状态。成功列 READY，耗尽重试的列 FAILED；发布前可见结果均为 NULL。
 - 所有后台写回均再次验证 owner 和当前表定义。依赖更新、主键更新、删除或规则变化使旧请求失去归属，迟到响应不能覆盖新结果。
 
-JSON 及数值列会在原始 Prompt 渲染完成后追加目标 SQL 类型和输出格式提示；不改变 AI_PROMPT 的参数替换或 Completion 配置。Embedding 输入保持原样。暂存、失效和发布通过原生列赋值维护向量索引，因而与数据一起提交或回滚。
+JSON 及数值列在 Completion 的系统消息中携带目标 SQL 类型和输出格式。原始 Prompt 渲染结果继续作为用户消息，Embedding 输入保持原样。暂存、失效和发布通过原生列赋值维护向量索引，因而与数据一起提交或回滚。
 
 外部服务不参与数据库事务，发生“上游完成但响应丢失”或进程在响应暂存前中断时，重试可能重复调用上游；这里提供结果一致性及成功暂存复用，不承诺外部推理 exactly-once。
 
@@ -58,6 +58,8 @@ WHERE table_id = <table_id> AND column_name = 'tags';
 SELECT id, JSON_EXTRACT(__ai_column_state, '$.columns."<column_id>".status')
 FROM docs;
 ```
+
+系统用户可查询 `oceanbase.__all_ai_column` 和 `oceanbase.__all_ai_column_task`。前者从表 Schema 展示列定义和隐藏列 ID，后者在当前事务的快照中展开待处理任务。任务完成、业务行删除或事务回滚后，相应任务会随行内状态从目录中消失。
 
 `RETRY AI COLUMN` 是原生事务性 UPDATE，允许对 READY 行重新生成，也支持零行命中。只失效指定列及选中行。WHERE 中未引用的 `status` 是该 AI 列状态伪列；反引号引用的 `` `status` `` 是业务列。只读 AI 结果和内部暂存列的赋值权限由内核上下文控制，没有可供 SQL 用户开启的维护权限开关。
 

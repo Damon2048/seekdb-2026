@@ -7,20 +7,20 @@ ok
 INSERT INTO q23_docs(id,`status`,content) VALUES(2,'other','pending');
 SET SESSION ai_column_strict_read=ON;
 EXECUTE q23_read;
-ERROR HY000: 'Reading an AI COLUMN containing rows that are not READY' is not supported for generated columns.
+ERROR HY000: AI column has unfinished tasks for table_id=<table_id>, column_id=<column_id>
 SELECT id FROM q23_docs WHERE id=1;
 id
 1
 SELECT tags FROM q23_docs WHERE id=1;
-ERROR HY000: 'Reading an AI COLUMN containing rows that are not READY' is not supported for generated columns.
+ERROR HY000: AI column has unfinished tasks for table_id=<table_id>, column_id=<column_id>
 SELECT tags FROM q23_docs WHERE id=-1;
-ERROR HY000: 'Reading an AI COLUMN containing rows that are not READY' is not supported for generated columns.
+ERROR HY000: AI column has unfinished tasks for table_id=<table_id>, column_id=<column_id>
 SELECT tags FROM q23_docs WHERE 0;
-ERROR HY000: 'Reading an AI COLUMN containing rows that are not READY' is not supported for generated columns.
+ERROR HY000: AI column has unfinished tasks for table_id=<table_id>, column_id=<column_id>
 UPDATE q23_docs SET `status`='bad' WHERE tags IS NOT NULL;
-ERROR HY000: 'Reading an AI COLUMN containing rows that are not READY' is not supported for generated columns.
+ERROR HY000: AI column has unfinished tasks for table_id=<table_id>, column_id=<column_id>
 DELETE FROM q23_docs WHERE tags IS NOT NULL;
-ERROR HY000: 'Reading an AI COLUMN containing rows that are not READY' is not supported for generated columns.
+ERROR HY000: AI column has unfinished tasks for table_id=<table_id>, column_id=<column_id>
 SET SESSION ai_column_strict_read=OFF;
 SET SESSION ai_column_strict_read=ON;
 SELECT COUNT(tags)=2 AS ok FROM q23_docs;
@@ -29,7 +29,7 @@ ok
 BEGIN;
 UPDATE q23_docs SET content='uncommitted input' WHERE id=1;
 SELECT tags FROM q23_docs WHERE id=2;
-ERROR HY000: 'Reading an AI COLUMN containing rows that are not READY' is not supported for generated columns.
+ERROR HY000: AI column has unfinished tasks for table_id=<table_id>, column_id=<column_id>
 SELECT id FROM q23_docs WHERE id=2;
 id
 2
@@ -55,7 +55,7 @@ SELECT tags IS NOT NULL AND emb IS NOT NULL AS ok FROM q23_docs WHERE id=1;
 ok
 1
 ALTER TABLE q23_docs RETRY AI COLUMN content WHERE id=1;
-ERROR HY000: Invalid argument
+ERROR 0A000: retrying a column that is not an AI column not supported
 ALTER TABLE q23_docs RETRY AI COLUMN tags WHERE;
 ERROR 42000: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'WHERE' at line 1
 ALTER TABLE q23_docs RETRY AI COLUMN tags WHERE id=2;
@@ -64,7 +64,7 @@ SELECT COUNT(emb)=2 AS ok FROM q23_docs;
 ok
 1
 SELECT tags FROM q23_docs;
-ERROR HY000: 'Reading an AI COLUMN containing rows that are not READY' is not supported for generated columns.
+ERROR HY000: AI column has unfinished tasks for table_id=<table_id>, column_id=<column_id>
 SET SESSION ai_column_strict_read=OFF;
 ALTER TABLE q23_docs RETRY AI COLUMN tags WHERE status='FAILED';
 SELECT COUNT(tags)=2 AS ok FROM q23_docs;

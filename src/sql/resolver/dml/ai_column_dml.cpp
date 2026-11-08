@@ -135,7 +135,7 @@ int ObDelUpdResolver::resolve_ai_invalidation(ObIArray<ObTableAssignment> &assig
         ObSqlString text;
         ObRawExpr *removed = nullptr, *next_queue = nullptr;
         ObSEArray<ObQualifiedName, 1> references;
-        if (OB_FAIL(text.append_fmt("JSON_REMOVE(COALESCE(ai_queue,JSON_OBJECT()),'$.owner','$.lease','$.columns.\"%lu\"')", column->get_column_id()))) {}
+        if (OB_FAIL(text.append_fmt("JSON_REMOVE(COALESCE(ai_queue,JSON_OBJECT()),'$.owner','$.lease','$.eligible_us','$.request_id','$.columns.\"%lu\"')", column->get_column_id()))) {}
         else if (OB_FAIL(ObRawExprUtils::build_generated_column_expr(text.string(), *params_.expr_factory_,
             *session_info_, removed, references, nullptr, nullptr, schema_checker_, ObResolverUtils::DISABLE_CHECK))) {}
         else if (references.count() != 1) { ret = OB_ERR_UNEXPECTED; }

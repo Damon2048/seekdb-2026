@@ -129,14 +129,6 @@ int ObExprAIComplete::eval_ai_complete(const ObExpr &expr,
     } else if (OB_FAIL(ObTextStringHelper::read_real_string_data(ctx.exec_ctx_, temp_allocator, *arg_prompt, expr.args_[1]->datum_meta_, expr.args_[1]->obj_meta_.has_lob_header(), prompt))) {
     }
 
-    if (OB_SUCC(ret) && query::AiColumnExecutionGuard::active()
-        && query::AiColumnExecutionGuard::output_hint() != nullptr) {
-      ObSqlString augmented;
-      if (OB_FAIL(augmented.append(prompt))) {}
-      else if (OB_FAIL(augmented.append(query::AiColumnExecutionGuard::output_hint()))) {}
-      else { ret = ob_write_string(temp_allocator, augmented.string(), prompt); }
-    }
-
     if (OB_SUCC(ret) && OB_NOT_NULL(arg_config) && !arg_config->is_null()) {
       ObIJsonBase *json_config = nullptr;
       bool is_null = false;

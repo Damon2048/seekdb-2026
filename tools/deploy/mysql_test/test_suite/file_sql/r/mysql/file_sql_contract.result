@@ -36,21 +36,21 @@ n	total
 n	total
 4	10
 ERROR 0A000: file SQL: enable_file_sql is OFF not supported
-Field	Type	Null	Key	Default	Extra
-id	BIGINT	YES		NULL	EMPTY
-k	BIGINT	YES		NULL	EMPTY
-label	VARCHAR	YES		NULL	EMPTY
-empty	NULL	YES		NULL	EMPTY
+column_name	column_type	null	key	default	extra
+id	BIGINT	NO	NULL	NULL	NULL
+k	BIGINT	YES	NULL	NULL	NULL
+label	VARCHAR	YES	NULL	NULL	NULL
+empty	NULL	YES	NULL	NULL	NULL
 ERROR 0A000: file SQL: enable_file_sql is OFF not supported
 n
 0
 n
 2
-id	second_value	id_1	id_3
+id	second_value	id__2	id__4
 1	one	1	1.25
 2	two	0	2.5
-Field	Type	Null	Key	Default	Extra
-id	BIGINT	YES		NULL	EMPTY
-ID_2	VARCHAR	YES		NULL	EMPTY
-id_1	TINYINT	YES		NULL	EMPTY
-id_3	DOUBLE	YES		NULL	EMPTY
+column_name	column_type	null	key	default	extra
+id	BIGINT	NO	NULL	NULL	NULL
+ID__3	VARCHAR	NO	NULL	NULL	NULL
+id__2	BOOLEAN	NO	NULL	NULL	NULL
+id__4	DOUBLE	NO	NULL	NULL	NULL

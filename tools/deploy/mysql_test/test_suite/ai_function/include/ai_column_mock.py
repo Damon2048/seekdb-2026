@@ -81,6 +81,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(body, dict) or not isinstance(body.get('model'), str):
                 raise ValueError('model must be a string')
             embedding = self.path == '/v1/embeddings'
+            system = ''
             if embedding:
                 texts = body.get('input')
                 if not isinstance(texts, list) or not texts or not all(isinstance(x, str) for x in texts):
@@ -91,6 +92,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(messages, list) or not messages:
                     raise ValueError('messages must be nonempty')
                 prompt = messages[-1].get('content')
+                system = next((m.get('content', '') for m in messages if m.get('role') == 'system'), '')
                 if not isinstance(prompt, str):
                     raise ValueError('content must be text')
             else:
@@ -131,9 +133,9 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 if 'content' in rule:
                     content = rule['content']
-                elif 'Return only a valid JSON value' in prompt:
-                    content = json.dumps({'input': prompt}, ensure_ascii=False)
-                elif 'Return only a valid number' in prompt or 'Return only a valid integer' in prompt:
+                elif 'valid JSON value' in system:
+                    content = json.dumps({'input': prompt, 'system': system}, ensure_ascii=False)
+                elif 'valid number' in system or 'base-10 integer' in system:
                     content = '7'
                 else:
                     content = 'generated:' + prompt

@@ -110,13 +110,13 @@ TEST(FileScanUtils, csv_duplicate_headers_keep_column_positions_on_rescan)
 {
   FileSqlFixture f;
   const auto spec = f.schema(f.write("duplicates.csv",
-      "ID,id,id_1,id\n1,one,true,1.25\n2,two,false,2.5\n"));
+      "ID,id,id__2,id\n1,one,true,1.25\n2,two,false,2.5\n"));
   ASSERT_EQ(4, spec.columns.size());
   EXPECT_EQ(2, spec.rows);
   EXPECT_EQ("ID", spec.columns[0].name);
-  EXPECT_EQ("id_2", spec.columns[1].name);
-  EXPECT_EQ("id_1", spec.columns[2].name);
-  EXPECT_EQ("id_3", spec.columns[3].name);
+  EXPECT_EQ("id__3", spec.columns[1].name);
+  EXPECT_EQ("id__2", spec.columns[2].name);
+  EXPECT_EQ("id__4", spec.columns[3].name);
   EXPECT_EQ(Kind::BIGINT, spec.columns[0].kind);
   EXPECT_EQ(Kind::VARCHAR, spec.columns[1].kind);
   EXPECT_EQ(Kind::BOOLEAN, spec.columns[2].kind);
@@ -142,7 +142,7 @@ TEST(FileScanUtils, csv_duplicate_header_suffix_preserves_utf8_at_name_limit)
   const auto spec = f.schema(f.write("long-name.csv", name + "," + name + "\n1,2\n"));
   ASSERT_EQ(2, spec.columns.size());
   EXPECT_EQ(name, spec.columns[0].name);
-  EXPECT_EQ(prefix + "_1", spec.columns[1].name);
+  EXPECT_EQ(prefix + "__2", spec.columns[1].name);
   FileReader reader;
   ASSERT_EQ(OB_SUCCESS, reader.open(spec, f.directory, {1})) << reader.error();
   std::vector<Cell> row;

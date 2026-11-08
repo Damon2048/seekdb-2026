@@ -3460,11 +3460,18 @@ int ObAlterTableResolver::resolve_add_column(const ParseNode &node, ObColumnName
           } else if (FALSE_IT(alter_table_stmt->set_sql_mode(session_info_->get_sql_mode()))) {
           }
           if (OB_SUCC(ret) && alter_column_schema.is_ai_column()) {
-            AlterColumnSchema stage, state;
+            AlterColumnSchema stage, state, request;
             if (OB_FAIL(AiColumnResolver::make_stage_column(*allocator_, alter_column_schema, stage))) {}
             else {
               stage.alter_type_ = OB_DDL_ADD_COLUMN;
               ret = alter_table_stmt->add_column(stage);
+            }
+            if (OB_SUCC(ret)) {
+              if (OB_FAIL(AiColumnResolver::make_request_column(*allocator_, alter_column_schema, request))) {}
+              else {
+                request.alter_type_ = OB_DDL_ADD_COLUMN;
+                ret = alter_table_stmt->add_column(request);
+              }
             }
             if (OB_SUCC(ret)
                 && table_schema_->get_column_schema(AiColumnResolver::STATE_COLUMN) == nullptr

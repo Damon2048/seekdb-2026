@@ -3,10 +3,25 @@
 
 #include "common/json_type/ob_json_base.h"
 #include "common/json_type/ob_json_tree.h"
+#include "common/object/ob_obj_type.h"
 #include "lib/container/ob_se_array.h"
 #include "lib/string/ob_string_buffer.h"
+#include "lib/string/ob_sql_string.h"
 
 namespace oceanbase { namespace share {
+
+inline const char *ai_column_result_instruction(common::ObObjType type)
+{
+  if (type == common::ObJsonType) {
+    return "Return exactly one valid JSON value, with no markdown or explanation.";
+  } else if (common::ob_is_integer_type(type)) {
+    return "Return exactly one base-10 integer, with no markdown or explanation.";
+  } else if (common::ob_is_numeric_type(type)) {
+    return "Return exactly one valid number, with no markdown or explanation.";
+  } else {
+    return "Return only plain text, with no markdown or explanation.";
+  }
+}
 
 // Owned by the caller's arena when decoded. The column schema owns the encoded copy.
 struct AiColumnInfo
@@ -16,6 +31,11 @@ struct AiColumnInfo
   common::ObSEArray<uint64_t, 4> dependencies_;
   int64_t max_retries_ = 2;
   int64_t dimension_ = 0;
+
+  int request_column_name(common::ObSqlString &name) const
+  {
+    return name.append_fmt("%.*s_req", stage_name_.length(), stage_name_.ptr());
+  }
 
   int encode(common::ObIAllocator &allocator, common::ObString &encoded) const
   {

@@ -44,7 +44,6 @@ EXECUTE file_sql_edges;
 SET SESSION enable_file_sql=ON;
 DEALLOCATE PREPARE file_sql_edges;
 eval PREPARE file_sql_description FROM 'DESCRIBE SELECT * FROM read_csv(''$file_sql_dir/join_edges.csv'')';
---replace_column 6 EMPTY
 EXECUTE file_sql_description;
 SET SESSION enable_file_sql=OFF;
 --error 1235
@@ -53,9 +52,8 @@ SET SESSION enable_file_sql=ON;
 DEALLOCATE PREPARE file_sql_description;
 eval COPY (SELECT id,label FROM read_csv('$file_sql_dir/join_edges.csv') WHERE id<0) TO '$file_sql_dir/header_only.csv';
 eval SELECT COUNT(*) AS n FROM read_csv('$file_sql_dir/header_only.csv');
---exec printf '%s\n' 'id,ID,id_1,id' '1,one,true,1.25' '2,two,false,2.5' > "$file_sql_dir/duplicate-header.csv"
+--exec printf '%s\n' 'id,ID,id__2,id' '1,one,true,1.25' '2,two,false,2.5' > "$file_sql_dir/duplicate-header.csv"
 eval SELECT COUNT(*) AS n FROM read_csv('$file_sql_dir/duplicate-header.csv');
-eval SELECT d.id,d.id_2 AS second_value,d.id_1,d.id_3 FROM read_csv('$file_sql_dir/duplicate-header.csv') AS d ORDER BY d.id;
---replace_column 6 EMPTY
+eval SELECT d.id,d.id__3 AS second_value,d.id__2,d.id__4 FROM read_csv('$file_sql_dir/duplicate-header.csv') AS d ORDER BY d.id;
 eval DESCRIBE SELECT * FROM read_csv('$file_sql_dir/duplicate-header.csv');
 --source test_suite/file_sql/include/file_sql_cleanup.inc

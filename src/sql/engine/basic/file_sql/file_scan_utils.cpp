@@ -416,11 +416,11 @@ void deduplicate_csv_header(std::vector<Cell> &header)
   for (auto &cell : header) {
     auto &next_suffix = names.at(lower(cell.text));
     if (next_suffix == 0) {
-      next_suffix = 1;
+      next_suffix = 2;
     } else {
       std::string candidate;
       do {
-        const std::string suffix = "_" + std::to_string(next_suffix++);
+        const std::string suffix = "__" + std::to_string(next_suffix++);
         size_t prefix = std::min(cell.text.size(), MAX_COLUMN_NAME_BYTES - suffix.size());
         while (prefix < cell.text.size() &&
                (static_cast<unsigned char>(cell.text[prefix]) & 0xc0) == 0x80) {
@@ -521,6 +521,8 @@ std::string ScanSpec::encode() const
     w.str(c.name);
     w.num(uint8_t(c.kind));
     w.num(c.length);
+    w.num(c.nullable);
+    w.num(c.scale);
   }
   return w.data;
 }
@@ -555,6 +557,10 @@ int ScanSpec::decode(const char *data, size_t size, ScanSpec &s, std::string &er
       require(k <= uint8_t(Kind::DATETIME), "invalid scan column type");
       c.kind = Kind(k);
       c.length = r.num();
+      c.nullable = r.num() != 0;
+      const auto scale = r.num();
+      require(scale <= 6, "invalid file column scale");
+      c.scale = scale;
       s.columns.push_back(c);
     }
     require(r.pos == r.n, "trailing file scan descriptor bytes");
@@ -1031,6 +1037,19 @@ int FileReader::rewind()
     p.reset();
   });
 }
+static void infer_cell(Column &column, const Cell &cell, Kind kind)
+{
+  if (cell.is_null) {
+    column.nullable = true;
+  } else {
+    column.kind = widen(column.kind, kind);
+    column.length = std::max(column.length, uint32_t(cell.text.size()));
+    if (kind == Kind::DATETIME && cell.text.size() > 20) {
+      column.scale = std::max(column.scale, uint8_t(cell.text.size() - 20));
+    }
+  }
+}
+
 int infer(ScanSpec &s, const std::string &root, std::string &error, const std::function<int()> &cancel)
 {
   return protect(error, [&] {
@@ -1073,10 +1092,7 @@ int infer(ScanSpec &s, const std::string &root, std::string &error, const std::f
           validate_columns(s.columns);
           if (!s.options.header) {
             for (size_t i = 0; i < cells.size(); ++i) {
-              if (!cells[i].is_null) {
-                s.columns[i].kind = classify(cells[i].text);
-                s.columns[i].length = cells[i].text.size();
-              }
+              infer_cell(s.columns[i], cells[i], classify(cells[i].text));
             }
             ++row;
           }
@@ -1085,10 +1101,7 @@ int infer(ScanSpec &s, const std::string &root, std::string &error, const std::f
           require(cells.size() == s.columns.size(), "CSV field count differs from header");
           ++row;
           for (size_t i = 0; i < cells.size(); ++i) {
-            if (!cells[i].is_null) {
-              s.columns[i].kind = widen(s.columns[i].kind, classify(cells[i].text));
-              s.columns[i].length = std::max(s.columns[i].length, uint32_t(cells[i].text.size()));
-            }
+            infer_cell(s.columns[i], cells[i], classify(cells[i].text));
           }
           if (row % 256 == 0) {
             check(p.fd.value, s);
@@ -1096,6 +1109,7 @@ int infer(ScanSpec &s, const std::string &root, std::string &error, const std::f
         }
       } else {
         std::vector<std::pair<std::string, Cell>> fields;
+        std::vector<uint64_t> seen;
         while (p.json(fields)) {
           ++row;
           for (auto &f : fields) {
@@ -1103,23 +1117,27 @@ int infer(ScanSpec &s, const std::string &root, std::string &error, const std::f
                                    [&](const Column &c) { return c.name == f.first; });
             if (it == s.columns.end()) {
               s.columns.push_back({f.first, Kind::NIL, 0});
+              seen.push_back(0);
               it = std::prev(s.columns.end());
               require(s.columns.size() <= MAX_COLUMNS, "JSONL field union exceeds 1024 columns");
             }
-            if (!f.second.is_null) {
-              auto k = f.second.inferred_kind;
-              it->kind = widen(it->kind, k);
-              it->length = std::max(it->length, uint32_t(f.second.text.size()));
-            }
+            ++seen[it - s.columns.begin()];
+            infer_cell(*it, f.second, f.second.inferred_kind);
           }
           if (row % 256 == 0) {
             check(p.fd.value, s);
           }
         }
+        for (size_t i = 0; i < seen.size(); ++i) {
+          s.columns[i].nullable = s.columns[i].nullable || seen[i] < row;
+        }
       }
     } catch (const Failure &e) {
       throw Failure(e.code, s.path + ": record " + std::to_string(row + 1) + ", line " +
                                 std::to_string(p.record_line) + ": " + e.what());
+    }
+    for (auto &column : s.columns) {
+      column.nullable = column.nullable || column.kind == Kind::NIL;
     }
     validate_columns(s.columns);
     s.rows = row;

@@ -5,11 +5,11 @@ ERROR 0A000: file SQL: enable_file_sql is OFF not supported
 SET SESSION enable_file_sql=ON;
 SELECT id,name,amount,active,day,created,nothing FROM read_csv('FILE_SQL_DATA/people.csv') ORDER BY id;
 id	name	amount	active	day	created	nothing
-1	雪,山	10.5	1	2024-02-29	2024-02-29 12:00:00.000000	NULL
-2	Bob "B"	20	0	2024-03-01	2024-03-01 00:00:00.000000	NULL
+1	雪,山	10.5	1	2024-02-29	2024-02-29 12:00:00	NULL
+2	Bob "B"	20	0	2024-03-01	2024-03-01 00:00:00	NULL
 3	line
-next	NULL	1	2024-03-02	2024-03-02 23:59:59.000000	NULL
-4		-2.5	0	2024-03-03	2024-03-03 00:00:00.000000	NULL
+next	NULL	1	2024-03-02	2024-03-02 23:59:59	NULL
+4		-2.5	0	2024-03-03	2024-03-03 00:00:00	NULL
 SELECT COUNT(*) AS n,COUNT(amount) AS nonnull,SUM(amount) AS total,ROUND(AVG(amount),2) AS mean,MIN(amount) AS low,MAX(amount) AS high FROM read_csv('FILE_SQL_DATA/people.csv');
 n	nonnull	total	mean	low	high
 4	3	28	9.33	-2.5	20
@@ -21,14 +21,14 @@ active	n	total
 0	2	17.5
 1	2	10.5
 DESCRIBE SELECT * FROM read_csv('FILE_SQL_DATA/people.csv');
-Field	Type	Null	Key	Default	Extra
-id	BIGINT	YES		NULL	
-name	VARCHAR	YES		NULL	
-amount	DOUBLE	YES		NULL	
-active	TINYINT	YES		NULL	
-day	DATE	YES		NULL	
-created	DATETIME	YES		NULL	
-nothing	NULL	YES		NULL	
+column_name	column_type	null	key	default	extra
+id	BIGINT	NO	NULL	NULL	NULL
+name	VARCHAR	NO	NULL	NULL	NULL
+amount	DOUBLE	YES	NULL	NULL	NULL
+active	BOOLEAN	NO	NULL	NULL	NULL
+day	DATE	NO	NULL	NULL	NULL
+created	DATETIME	NO	NULL	NULL	NULL
+nothing	NULL	YES	NULL	NULL	NULL
 SELECT column0,column1,column2 FROM read_csv('FILE_SQL_DATA/noheader.csv',header=false,delimiter=';',nullstr='NULL',sample_size=-1) ORDER BY column0;
 column0	column1	column2
 1	alpha	NULL
@@ -36,17 +36,17 @@ column0	column1	column2
 SELECT COUNT(*) AS n FROM read_csv('FILE_SQL_DATA/people.csv',sample_size => -1);
 n
 4
-SELECT id,dept,rating,extra FROM read_ndjson('FILE_SQL_DATA/departments.jsonl') ORDER BY id;
+SELECT id,dept,rating,extra FROM read_ndjson('FILE_SQL_DATA/departments.jsonl',format='newline_delimited') ORDER BY id;
 id	dept	rating	extra
 1	研发	1	NULL
 2	sales	2.5	NULL
 5	other	NULL	1
 DESCRIBE SELECT * FROM read_json('FILE_SQL_DATA/departments.jsonl');
-Field	Type	Null	Key	Default	Extra
-id	BIGINT	YES		NULL	
-dept	VARCHAR	YES		NULL	
-rating	DOUBLE	YES		NULL	
-extra	TINYINT	YES		NULL	
+column_name	column_type	null	key	default	extra
+id	BIGINT	NO	NULL	NULL	NULL
+dept	VARCHAR	NO	NULL	NULL	NULL
+rating	DOUBLE	YES	NULL	NULL	NULL
+extra	BOOLEAN	YES	NULL	NULL	NULL
 SELECT id,label,value,flag,day,moment,empty FROM read_parquet('FILE_SQL_DATA/snappy.parquet') ORDER BY id;
 id	label	value	flag	day	moment	empty
 1	one	1.25	1	2024-02-29	2024-02-29 12:34:56.000000	NULL

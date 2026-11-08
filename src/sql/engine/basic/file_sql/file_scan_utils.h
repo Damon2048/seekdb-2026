@@ -26,6 +26,8 @@ struct Column {
   std::string name;
   Kind kind = Kind::NIL;
   uint32_t length = 0;
+  bool nullable = false;
+  uint8_t scale = 0;
 };
 struct Cell {
   std::string text;

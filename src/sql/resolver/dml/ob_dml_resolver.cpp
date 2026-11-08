@@ -18,6 +18,7 @@
 #include "query/ai/ai_column_context.h"
 #include "config_bridge.h"
 #include "ob_dml_resolver.h"
+#include "sql/resolver/ddl/ai_column_resolver.h"
 #include "sql/resolver/dml/ob_view_table_resolver.h"
 #include "sql/optimizer/ob_optimizer_util.h"
 #include "sql/resolver/dml/ob_default_value_utils.h"
@@ -2373,6 +2374,33 @@ int ObDMLResolver::resolve_basic_table_without_cte(const ParseNode &parse_tree, 
         time_node = parse_tree.children_[5];
       }
     }
+  }
+
+  if (table_node->type_ == T_RELATION_FACTOR && table_node->num_child_ >= 2
+      && table_node->children_[1] != nullptr) {
+    const auto *name_node = table_node->children_[1];
+    const auto *database_node = table_node->children_[0];
+    const ObString catalog_name(name_node->str_len_, name_node->str_value_);
+    const ObString catalog_db = database_node == nullptr ? session_info_->get_database_name()
+        : ObString(database_node->str_len_, database_node->str_value_);
+    const bool ai_tasks = catalog_name.case_compare("__all_ai_column_task") == 0;
+    if (catalog_db.case_compare("oceanbase") == 0
+        && (ai_tasks || catalog_name.case_compare("__all_ai_column") == 0)) {
+      ParseNode *catalog = nullptr;
+      if (!stmt->is_select_stmt() || session_info_->get_priv_user_id() != OB_SYS_USER_ID) {
+        ret = OB_ERR_NO_PRIVILEGE;
+        LOG_USER_ERROR(OB_ERR_NO_PRIVILEGE, "read internal AI column catalog");
+      } else if (OB_FAIL(AiColumnResolver::catalog_query(params_, ai_tasks, catalog))) {
+      } else if (OB_FAIL(resolve_generate_table(*catalog, alias_node == nullptr ? table_node->children_[1] : alias_node,
+                                                table_item))) {
+      } else {
+        table_item->database_name_ = catalog_db;
+        // The generated relation enumerates the AI tables in this schema snapshot.
+        stmt->get_query_ctx()->get_query_hint_for_update().get_global_hint().plan_cache_policy_ = OB_USE_PLAN_CACHE_NONE;
+      }
+      return ret;
+    }
+
   }
 
   if (OB_FAIL(resolve_table_relation_factor_wrapper(table_node,

@@ -2,6 +2,7 @@
 #define USING_LOG_PREFIX SQL_RESV
 #include "sql/resolver/dml/file_sql_resolver.h"
 
+#include <map>
 #include <set>
 
 #include "share/ob_server_struct.h"
@@ -104,7 +105,7 @@ int option(const std::string &key, const ParseNode *value, file_sql::Options &op
     options.null_text = text;
   } else if (key == "sample_size") {
     if (copy || text != "-1") {
-      ret = OB_INVALID_ARGUMENT;
+      ret = OB_NOT_SUPPORTED;
       error = "sample_size only supports -1 (full schema inference)";
     }
   } else if (key == "format") {
@@ -118,7 +119,8 @@ int option(const std::string &key, const ParseNode *value, file_sql::Options &op
   }
   return ret;
 }
-int options(const ParseNode *args, int begin, file_sql::Options &out, bool copy, std::string &error)
+int options(const ParseNode *args, int begin, file_sql::Options &out,
+            file_sql::Format format, std::string &error)
 {
   std::set<std::string> seen;
   for (int64_t i = begin; args && i < args->num_child_; ++i) {
@@ -144,7 +146,16 @@ int options(const ParseNode *args, int begin, file_sql::Options &out, bool copy,
       error = "duplicate file SQL option: " + name;
       return OB_INVALID_ARGUMENT;
     }
-    int ret = option(name, node->children_[1], out, copy, error);
+    const auto *value = node->children_[1];
+    if (name == "format" && format == file_sql::Format::JSONL) {
+      if (value == nullptr || value->type_ != T_VARCHAR ||
+          lowercase(node_text(value)) != "newline_delimited") {
+        error = "read_json only supports format='newline_delimited'";
+        return OB_NOT_SUPPORTED;
+      }
+      continue;
+    }
+    int ret = option(name, value, out, format == file_sql::Format::COPY, error);
     if (ret != OB_SUCCESS) {
       return ret;
     }
@@ -284,14 +295,14 @@ try
   file_sql::ScanSpec spec;
   spec.format = file_sql::Format(node.children_[0]->value_);
   spec.path = node_text(path);
-  if (OB_FAIL(options(args, 1, spec.options, false, error))) {
+  if (OB_FAIL(options(args, 1, spec.options, spec.format, error))) {
     return file_sql_report(ret, error);
   }
   if (spec.format != file_sql::Format::CSV) {
     for (int64_t i = 1; i < args->num_child_; ++i) {
       auto key = lowercase(node_text(identifier_node(args->children_[i]->children_[0])));
-      if (key != "sample_size") {
-        return file_sql_report(OB_INVALID_ARGUMENT, "non-CSV readers only accept sample_size=-1");
+      if (key != "sample_size" && !(key == "format" && spec.format == file_sql::Format::JSONL)) {
+        return file_sql_report(OB_INVALID_ARGUMENT, "unsupported option for this file reader");
       }
     }
   }
@@ -369,6 +380,7 @@ try
       meta.set_collation_level(meta.is_string_type() ? CS_LEVEL_IMPLICIT : meta.is_null() ? CS_LEVEL_IGNORABLE : CS_LEVEL_NUMERIC);
       ObAccuracy accuracy = ObAccuracy::MAX_ACCURACY[meta.get_type()];
       if (meta.get_type() == ObDoubleType) { accuracy.set_scale(-1); }
+      if (meta.get_type() == ObDateTimeType) { accuracy.set_scale(spec.columns[i].scale); }
       if (meta.is_string_type()) {
         accuracy.set_length(std::max<uint32_t>(1, spec.columns[i].length));
       }
@@ -449,8 +461,32 @@ try
   auto *select = static_cast<ObSelectStmt *>(child);
   if (node.type_ == T_FILE_SQL_DESCRIBE) {
     ObSqlString sql;
+    std::map<uint64_t, file_sql::ScanSpec> schemas;
     for (int64_t i = 0; OB_SUCC(ret) && i < select->get_select_item_size(); ++i) {
       const auto &item = select->get_select_item(i);
+      const char *type = ob_obj_type_str(item.expr_->get_result_type().get_type());
+      bool nullable = true;
+      if (item.expr_->is_column_ref_expr()) {
+        const auto *column = static_cast<const ObColumnRefRawExpr *>(item.expr_);
+        const auto *table = select->get_table_item_by_id(column->get_table_id());
+        if (table != nullptr && table->file_sql_) {
+          auto inserted = schemas.try_emplace(table->table_id_);
+          auto &schema = inserted.first->second;
+          if (inserted.second) {
+            const auto data = static_cast<const ObConstRawExpr *>(
+                table->function_table_expr_)->get_value().get_string();
+            if (OB_FAIL(file_sql::ScanSpec::decode(data.ptr(), data.length(), schema, error))) {
+              return file_sql_report(ret, error);
+            }
+          }
+          const auto index = column->get_column_id() - OB_APP_MIN_COLUMN_ID;
+          if (index >= schema.columns.size()) {
+            return OB_ERR_UNEXPECTED;
+          }
+          type = file_sql::type_name(schema.columns[index].kind);
+          nullable = schema.columns[index].nullable || !select->get_joined_tables().empty();
+        }
+      }
       if (i) {
         ret = sql.append(" UNION ALL ");
       }
@@ -462,14 +498,14 @@ try
             item.alias_name_.empty() ? item.expr_name_ : item.alias_name_, sql);
       }
       if (OB_SUCC(ret)) {
-        ret = sql.append(" AS Field,");
+        ret = sql.append(" AS column_name,");
       }
       if (OB_SUCC(ret)) {
-        ret = sql_append_hex_escape_str(
-            ObString(ob_obj_type_str(item.expr_->get_result_type().get_type())), sql);
+        ret = sql_append_hex_escape_str(ObString(type), sql);
       }
       if (OB_SUCC(ret)) {
-        ret = sql.append(" AS Type,'YES' AS `Null`,'' AS `Key`,NULL AS `Default`,'' AS Extra");
+        ret = sql.append_fmt(" AS column_type,'%s' AS `null`,NULL AS `key`,NULL AS `default`,NULL AS extra",
+                             nullable ? "YES" : "NO");
       }
     }
     if (OB_SUCC(ret)) {
@@ -483,7 +519,7 @@ try
   file_sql::ScanSpec spec;
   spec.format = file_sql::Format::COPY;
   spec.path = node_text(node.children_[1]);
-  if (OB_FAIL(options(node.children_[2], 0, spec.options, true, error))) {
+  if (OB_FAIL(options(node.children_[2], 0, spec.options, spec.format, error))) {
     return file_sql_report(ret, error);
   }
   for (int64_t i = 0; i < select->get_select_item_size(); ++i) {

@@ -13,11 +13,11 @@ CREATE TABLE q23_bad(id INT,tags JSON AI COLUMN(ABS(1)));
 CREATE TABLE q23_bad(id INT,tags JSON AI COLUMN(AI_COMPLETE('q23_text','x')) WITH(sync_mode='sync'));
 --error 1210
 CREATE TABLE q23_bad(id INT,tags JSON AI COLUMN(AI_COMPLETE('q23_text','x')) WITH(max_retries=-1));
---error 1210
+--error 7600
 CREATE TABLE q23_bad(id INT,emb VECTOR(4) AI COLUMN(AI_EMBED('q23_embed','x',3)));
---error 1210
+--error 1235
 CREATE TABLE q23_bad(id INT,tags JSON AI COLUMN(AI_COMPLETE('q23_text',tags)));
---error 1210
+--error 1235
 CREATE TABLE q23_bad(id INT,a JSON AI COLUMN(AI_COMPLETE('q23_text',b)),b JSON AI COLUMN(AI_COMPLETE('q23_text','x')));
 DROP TABLE q23_docs;
 --disable_warnings

@@ -18,7 +18,7 @@ big	wide	bad_date	allnull
 9223372036854775807	-9223372036854775809	2024-02-29	NULL
 ERROR HY000: file SQL: FILE_SQL_DATA/bad.csv: record 2, line 3: CSV field count differs from header
 ERROR HY000: file SQL: FILE_SQL_DATA/nested.jsonl: record 1, line 1: nested JSON objects and arrays are not supported
-ERROR HY000: file SQL: sample_size only supports -1 (full schema inference)
+ERROR 0A000: sample_size only supports -1 (full schema inference) not supported
 ERROR HY000: file SQL: duplicate file SQL option: header
 ERROR HY000: file SQL: unknown file SQL option: unknown
 ERROR HY000: file SQL: read_* requires exactly one file; use glob() to discover files

@@ -915,10 +915,16 @@ int ObCreateTableResolver::resolve_table_elements(const ParseNode *node,
       if (source->is_ai_column()) {
         has_ai_column = true;
         ObColumnSchemaV2 stage;
+        ObColumnSchemaV2 request;
         if (OB_FAIL(AiColumnResolver::make_stage_column(*allocator_, *source, stage))) {}
+        else if (OB_FAIL(AiColumnResolver::make_request_column(*allocator_, *source, request))) {}
         else {
           stage.set_column_id(gen_column_id());
           ret = table_schema.add_column(stage);
+          if (OB_SUCC(ret)) {
+            request.set_column_id(gen_column_id());
+            ret = table_schema.add_column(request);
+          }
         }
       }
     }

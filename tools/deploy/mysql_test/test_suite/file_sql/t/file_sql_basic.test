@@ -27,7 +27,7 @@ eval SELECT column0,column1,column2 FROM read_csv('$file_sql_dir/noheader.csv',h
 --replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
 eval SELECT COUNT(*) AS n FROM read_csv('$csv',sample_size => -1);
 --replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
-eval SELECT id,dept,rating,extra FROM read_ndjson('$json') ORDER BY id;
+eval SELECT id,dept,rating,extra FROM read_ndjson('$json',format='newline_delimited') ORDER BY id;
 --replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
 eval DESCRIBE SELECT * FROM read_json('$json');
 --replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE

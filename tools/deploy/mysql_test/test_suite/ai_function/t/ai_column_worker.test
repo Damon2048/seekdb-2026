@@ -13,7 +13,7 @@ let $wait_condition=SELECT JSON_EXTRACT(__ai_column_state,@q23_tags_done)=1 FROM
 SELECT tags IS NULL AND emb IS NULL AS ok FROM q23_docs WHERE id=1;
 let $wait_condition=SELECT JSON_UNQUOTE(JSON_EXTRACT(__ai_column_state,@q23_tags_path))='READY' AND JSON_UNQUOTE(JSON_EXTRACT(__ai_column_state,@q23_emb_path))='READY' FROM q23_docs WHERE id=1;
 --source include/wait_condition.inc
-SELECT JSON_VALID(tags) AND JSON_UNQUOTE(JSON_EXTRACT(tags,'$.input')) LIKE '%Return only a valid JSON value%' AND l2_distance(emb,'[0,0,0,0]') IS NOT NULL AS ok FROM q23_docs WHERE id=1;
+SELECT JSON_VALID(tags) AND JSON_UNQUOTE(JSON_EXTRACT(tags,'$.input')) = 'group-input' AND JSON_UNQUOTE(JSON_EXTRACT(tags,'$.system')) LIKE '%Return exactly one valid JSON value%' AND l2_distance(emb,'[0,0,0,0]') IS NOT NULL AS ok FROM q23_docs WHERE id=1;
 --exec python3 $MYSQL_TEST_DIR/test_suite/ai_function/include/ai_column_mock.py --port 19122 --control '{"rules":[{"contains":"recover","fail_first":1,"status":429},{"contains":"fail","always_fail":true,"status":503}]}'
 INSERT INTO q23_docs(id,content) VALUES(2,'recover'),(3,'fail');
 let $wait_condition=SELECT COUNT(*)=2 FROM q23_docs WHERE id IN(2,3) AND JSON_UNQUOTE(JSON_EXTRACT(__ai_column_state,@q23_tags_path)) IN('READY','FAILED') AND JSON_UNQUOTE(JSON_EXTRACT(__ai_column_state,@q23_emb_path)) IN('READY','FAILED');

@@ -667,7 +667,8 @@ class ParquetReader
       }
       fields_.push_back(f);
       columns_.push_back(
-          {f.name, f.kind, f.kind == Kind::VARCHAR ? uint32_t(MAX_FIELD) : uint32_t(0)});
+          {f.name, f.kind, f.kind == Kind::VARCHAR ? uint32_t(MAX_FIELD) : uint32_t(0),
+           f.repetition == 1, static_cast<uint8_t>(f.kind == Kind::DATETIME ? 6 : 0)});
     }
     validate_columns(columns_);
     uint64_t total = 0;

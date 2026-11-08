@@ -47,6 +47,23 @@ int AiColumnResolver::make_stage_column(ObIAllocator &allocator,
   return ret;
 }
 
+int AiColumnResolver::make_request_column(ObIAllocator &allocator,
+    const ObColumnSchemaV2 &source, ObColumnSchemaV2 &request)
+{
+  int ret = OB_SUCCESS;
+  AiColumnInfo info;
+  ObSqlString name;
+  if (OB_FAIL(info.decode(allocator, source.get_ai_column_info()))) {}
+  else if (OB_FAIL(info.request_column_name(name))) {}
+  else if (OB_FAIL(make_state_column(request))) {}
+  else if (OB_FAIL(request.set_column_name(name.string()))) {}
+  else {
+    request.set_data_type(ObVarcharType);
+    request.set_data_length(64);
+  }
+  return ret;
+}
+
 int AiColumnResolver::parse_options(const ParseNode *options, int64_t &max_retries)
 {
   int ret = OB_SUCCESS;
@@ -126,8 +143,10 @@ int AiColumnResolver::resolve(ObResolverParams &params, ObTableSchema &table,
   for (int64_t i = 0; OB_SUCC(ret) && i < references.count(); ++i) {
     auto &name = references.at(i);
     const ObColumnSchemaV2 *dependency = table.get_column_schema(name.col_name_);
-    if (!name.database_name_.empty() || !name.tbl_name_.empty() || OB_ISNULL(dependency)
-        || dependency->is_hidden() || dependency->is_ai_column() || dependency->is_generated_column()
+    if (dependency != nullptr && dependency->is_ai_column()) {
+      ret = OB_NOT_SUPPORTED;
+    } else if (!name.database_name_.empty() || !name.tbl_name_.empty() || OB_ISNULL(dependency)
+        || dependency->is_hidden() || dependency->is_generated_column()
         || dependency->get_column_id() == column.get_column_id()) {
       ret = OB_INVALID_ARGUMENT;
     } else if (OB_FAIL(ObRawExprUtils::init_column_expr(*dependency, params.session_info_, *name.ref_expr_))) {
@@ -163,9 +182,12 @@ int AiColumnResolver::resolve(ObResolverParams &params, ObTableSchema &table,
     else if (expression->get_param_count() == 3) {
       ObRawExpr *dimension = expression->get_param_expr(2);
       if (!dimension->is_const_expr()
-          || !static_cast<ObConstRawExpr *>(dimension)->get_value().is_integer_type()
-          || static_cast<ObConstRawExpr *>(dimension)->get_value().get_int() != info.dimension_) {
+          || !static_cast<ObConstRawExpr *>(dimension)->get_value().is_integer_type()) {
         ret = OB_INVALID_ARGUMENT;
+      } else if (static_cast<ObConstRawExpr *>(dimension)->get_value().get_int() != info.dimension_) {
+        ret = OB_ERR_INVALID_VECTOR_DIM;
+        LOG_USER_ERROR(OB_ERR_INVALID_VECTOR_DIM, static_cast<unsigned>(info.dimension_),
+            static_cast<unsigned>(static_cast<ObConstRawExpr *>(dimension)->get_value().get_int()));
       }
     }
   } else if (OB_SUCC(ret) && (expression->get_expr_type() != T_FUN_SYS_AI_COMPLETE
@@ -208,7 +230,7 @@ int AiColumnResolver::resolve(ObResolverParams &params, ObTableSchema &table,
       else { ret = column.set_ai_column_info(encoded); }
     }
   }
-  if (OB_FAIL(ret)) { LOG_USER_ERROR(OB_INVALID_ARGUMENT, "AI COLUMN definition"); }
+  if (ret == OB_INVALID_ARGUMENT) { LOG_USER_ERROR(OB_INVALID_ARGUMENT, "AI COLUMN definition"); }
   return ret;
 }
 
@@ -241,9 +263,118 @@ int ai_rewrite_status(ParseNode *&node, const ParseNode *status, int64_t depth =
 }
 }
 
+int AiColumnResolver::catalog_query(ObResolverParams &params, bool tasks, ParseNode *&query)
+{
+  int ret = OB_SUCCESS;
+  ObSchemaGetterGuard *guard = params.schema_checker_->get_schema_guard();
+  ObSEArray<const ObTableSchema *, 32> tables;
+  ObSqlString sql;
+  if (OB_ISNULL(guard)) {
+    ret = OB_ERR_UNEXPECTED;
+  } else if (OB_FAIL(guard->get_table_schemas_in_runtime(tables))) {
+  } else if (tasks) {
+    ret = sql.append("SELECT 0 AS table_id,0 AS column_id,CAST('' AS CHAR(64)) AS request_id,"
+        "CAST('' AS CHAR(1024)) AS rowkey_predicate,CAST(NULL AS DATETIME(6)) AS eligible_ts,"
+        "0 AS state,0 AS retry_count,CAST(NULL AS SIGNED) AS last_error WHERE FALSE");
+  } else {
+    ret = sql.append("SELECT 0 AS table_id,0 AS column_id,CAST('' AS CHAR(256)) AS column_name,"
+        "'' AS normalized_expr,0 AS max_retries,1 AS sync_mode,0 AS definition_version,"
+        "0 AS state_column_id,0 AS request_column_id,0 AS result_spec_column_id WHERE FALSE");
+  }
+  for (int64_t i = 0; OB_SUCC(ret) && i < tables.count(); ++i) {
+    const auto &table = *tables.at(i);
+    const auto *state = table.get_column_schema(STATE_COLUMN);
+    if (!table.is_user_table() || table.is_index_table() || table.is_in_recyclebin()
+        || state == nullptr || !state->is_ai_state_column()) {
+      continue;
+    }
+    ObSqlString qualified, rowkey;
+    if (tasks) {
+      const ObDatabaseSchema *database = nullptr;
+      if (OB_FAIL(guard->get_database_schema(table.get_database_id(), database))) {}
+      else if (OB_ISNULL(database)) { ret = OB_ERR_UNEXPECTED; }
+      else if (OB_FAIL(ai_quote_identifier(qualified, database->get_database_name_str()))) {}
+      else if (OB_FAIL(qualified.append("."))) {}
+      else if (OB_FAIL(ai_quote_identifier(qualified, table.get_table_name_str()))) {}
+      else if (OB_FAIL(rowkey.append("CONCAT("))) {}
+      const auto &key = table.get_rowkey_info();
+      for (int64_t k = 0; OB_SUCC(ret) && k < key.get_size(); ++k) {
+        const auto *column = table.get_column_schema(key.get_column(k)->column_id_);
+        ObSqlString identifier;
+        if (OB_ISNULL(column)) { ret = OB_ERR_UNEXPECTED; }
+        else if (k > 0 && OB_FAIL(rowkey.append(",' AND ',"))) {}
+        else if (OB_FAIL(ai_quote_identifier(identifier, column->get_column_name_str()))) {}
+        else if (OB_FAIL(sql_append_hex_escape_str(identifier.string(), rowkey))) {}
+        else if (OB_FAIL(rowkey.append(",' = ',"))) {}
+        else if (column->is_string_type() || ob_is_datetime_tc(column->get_data_type())) {
+          ret = rowkey.append_fmt("QUOTE(%s)", identifier.ptr());
+        } else {
+          ret = rowkey.append_fmt("CAST(%s AS CHAR)", identifier.ptr());
+        }
+      }
+      if (OB_SUCC(ret)) { ret = rowkey.append(")"); }
+    }
+    for (auto it = table.column_begin(); OB_SUCC(ret) && it != table.column_end(); ++it) {
+      const auto &column = **it;
+      if (!column.is_ai_column()) { continue; }
+      AiColumnInfo info;
+      ObSqlString request_name;
+      if (OB_FAIL(info.decode(*params.allocator_, column.get_ai_column_info()))) {}
+      else if (OB_FAIL(info.request_column_name(request_name))) {}
+      else if (OB_FAIL(sql.append_fmt(" UNION ALL SELECT %lu,%lu,", table.get_table_id(), column.get_column_id()))) {}
+      else if (!tasks) {
+        const auto *stage = table.get_column_schema(info.stage_name_);
+        const auto *request = table.get_column_schema(request_name.string());
+        if (OB_ISNULL(stage)) { ret = OB_ERR_UNEXPECTED; }
+        else if (OB_FAIL(sql_append_hex_escape_str(column.get_column_name_str(), sql))) {}
+        else if (OB_FAIL(sql.append(","))) {}
+        else if (OB_FAIL(sql.append("CONCAT("))) {}
+        else if (OB_FAIL(sql_append_hex_escape_str(info.expression_, sql))) {}
+        else if (OB_FAIL(sql.append(", ' /* ', "))) {}
+        else if (OB_FAIL(sql_append_hex_escape_str(
+            ObString(column.is_collection() ? "Validate the vector dimension."
+                                            : ai_column_result_instruction(column.get_data_type())), sql))) {}
+        else if (OB_FAIL(sql.append(", ' */')"))) {}
+        else if (OB_FAIL(sql.append_fmt(",%ld,1,%ld,%lu,%lu,%lu", info.max_retries_,
+            table.get_schema_version(), state->get_column_id(), request == nullptr ? 0 : request->get_column_id(),
+            stage->get_column_id()))) {}
+      } else {
+        ObSqlString progress;
+        if (OB_FAIL(progress.append_fmt("JSON_EXTRACT(`__ai_column_state`,'$.columns.\"%lu\"')",
+                                        column.get_column_id()))) {}
+        else if (OB_FAIL(sql.append_fmt(
+            "COALESCE(JSON_UNQUOTE(JSON_EXTRACT(`__ai_column_state`,'$.request_id')),SHA2(CONCAT('%lu:',%s),256)),%s,"
+            "FROM_UNIXTIME(COALESCE(JSON_EXTRACT(`__ai_column_state`,'$.eligible_us'),0)/1000000),"
+            "CASE WHEN COALESCE(JSON_EXTRACT(%s,'$.attempts'),0)>0 THEN 3 "
+            "WHEN COALESCE(JSON_UNQUOTE(JSON_EXTRACT(`__ai_column_state`,'$.owner')),'')<>'' THEN 2 ELSE 1 END,"
+            "COALESCE(JSON_EXTRACT(%s,'$.attempts'),0),JSON_EXTRACT(%s,'$.error') "
+            "FROM %s WHERE COALESCE(JSON_UNQUOTE(JSON_EXTRACT(%s,'$.status')),'PENDING')='PENDING' "
+            "OR COALESCE(JSON_UNQUOTE(JSON_EXTRACT(%s,'$.definition')),'')<>",
+            table.get_table_id(), rowkey.ptr(), rowkey.ptr(), progress.ptr(), progress.ptr(), progress.ptr(),
+            qualified.ptr(), progress.ptr(), progress.ptr()))) {}
+        else { ret = sql_append_hex_escape_str(column.get_ai_column_info(), sql); }
+      }
+    }
+  }
+  if (OB_SUCC(ret)) {
+    ObString stable;
+    ParseResult result;
+    ObParser parser(*params.allocator_, params.session_info_->get_sql_mode(), params.session_info_->get_charsets4parser());
+    if (OB_FAIL(ob_write_string(*params.allocator_, sql.string(), stable))) {}
+    else if (OB_FAIL(parser.parse(stable, result))) {}
+    else if (OB_ISNULL(result.result_tree_) || result.result_tree_->num_child_ != 1) { ret = OB_ERR_UNEXPECTED; }
+    else { query = result.result_tree_->children_[0]; }
+  }
+  return ret;
+}
+
 int AiColumnResolver::rewrite_statement(ObResolverParams &params, const ParseNode &node, ParseNode *&rewritten)
 {
   int ret = OB_SUCCESS;
+  if (node.type_ == T_RETRY_AI_COLUMN && node.num_child_ == 5) {
+    LOG_USER_ERROR(OB_NOT_SUPPORTED, "combining AI COLUMN RETRY with another ALTER action");
+    return OB_NOT_SUPPORTED;
+  }
   const ParseNode *relation = node.num_child_ > 0 ? node.children_[0] : nullptr;
   const ObTableSchema *table = nullptr;
   ObSqlString sql, qualified;
@@ -266,13 +397,16 @@ int AiColumnResolver::rewrite_statement(ObResolverParams &params, const ParseNod
     const ParseNode &target = *node.children_[1];
     const ObColumnSchemaV2 *column = table->get_column_schema(ObString(target.str_len_, target.str_value_));
     AiColumnInfo info;
-    if (OB_ISNULL(column) || !column->is_ai_column()) { return OB_INVALID_ARGUMENT; }
+    if (OB_ISNULL(column) || !column->is_ai_column()) {
+      LOG_USER_ERROR(OB_NOT_SUPPORTED, "retrying a column that is not an AI column");
+      return OB_NOT_SUPPORTED;
+    }
     if (OB_FAIL(info.decode(*params.allocator_, column->get_ai_column_info()))) {}
     else if (OB_FAIL(sql.append_fmt("UPDATE %s SET ", qualified.ptr()))) {}
     else if (OB_FAIL(ai_quote_identifier(sql, column->get_column_name_str()))) {}
     else if (OB_FAIL(sql.append("=NULL,"))) {}
     else if (OB_FAIL(ai_quote_identifier(sql, info.stage_name_))) {}
-    else { ret = sql.append_fmt("=NULL,`__ai_column_state`=JSON_REMOVE(COALESCE(`__ai_column_state`,JSON_OBJECT()),'$.owner','$.lease','$.columns.\"%lu\"')", column->get_column_id()); }
+    else { ret = sql.append_fmt("=NULL,`__ai_column_state`=JSON_REMOVE(COALESCE(`__ai_column_state`,JSON_OBJECT()),'$.owner','$.lease','$.eligible_us','$.request_id','$.columns.\"%lu\"')", column->get_column_id()); }
     if (OB_SUCC(ret) && node.children_[2] != nullptr) {
       ObSqlString status_sql;
       const ParseNode *status = nullptr;

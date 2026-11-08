@@ -49,6 +49,16 @@ int column_path(ObSqlString &sql, uint64_t id, const char *field = nullptr)
       : sql.append_fmt("'$.columns.\"%lu\".%s'", id, field);
 }
 
+int definition_changed(ObSqlString &sql, const ObColumnSchemaV2 &column)
+{
+  int ret = sql.append_fmt("COALESCE(JSON_UNQUOTE(JSON_EXTRACT(%s,", QUEUE);
+  if (OB_FAIL(ret)) {}
+  else if (OB_FAIL(column_path(sql, column.get_column_id(), "definition"))) {}
+  else if (OB_FAIL(sql.append(")),'')<>"))) {}
+  else { ret = literal(sql, column.get_ai_column_info()); }
+  return ret;
+}
+
 int json_object(ObIAllocator &allocator, const ObString &text, ObJsonObject *&object)
 {
   int ret = OB_SUCCESS;
@@ -183,15 +193,7 @@ int execute_column(ObIAllocator &allocator, const ObTableSchema &schema, const O
   if (column.is_string_type() && !is_lob_storage(column.get_data_type())) {
     if (OB_FAIL(hint.append_fmt("(%d)", column.get_data_length()))) { return ret; }
   }
-  const char *instruction = column.is_json()
-      ? "\nReturn only a valid JSON value, with no markdown or explanation."
-      : ob_is_integer_type(column.get_data_type())
-          ? "\nReturn only a valid integer, with no markdown or explanation."
-          : ob_is_numeric_type(column.get_data_type())
-              ? "\nReturn only a valid number, with no markdown or explanation."
-              : "\nReturn only plain text, with no markdown or explanation.";
-  if (OB_FAIL(hint.append(instruction))) { return ret; }
-  query::AiColumnExecutionGuard::OutputHintGuard output_hint(hint.ptr());
+  if (OB_FAIL(hint.append_fmt("\n%s", ai_column_result_instruction(column.get_data_type())))) { return ret; }
   // Evaluate the schema expression using the SQL engine and its existing AI functions.
   // The SELECT is an independent read: no business transaction or row lock spans HTTP.
   if (OB_FAIL(sql.append_fmt("SELECT %.*s FROM %s", info.expression_.length(), info.expression_.ptr(), table.ptr()))) {}
@@ -200,6 +202,7 @@ int execute_column(ObIAllocator &allocator, const ObTableSchema &schema, const O
     ObTimeoutCtx timeout;
     if (OB_FAIL(timeout.set_timeout(75 * 1000 * 1000))) {}
     else {
+      query::AiColumnExecutionGuard::OutputHintGuard output_hint(hint.ptr());
       query::AiColumnExecutionGuard::EmbeddingDimensionGuard dimension(info.dimension_);
       ObMySQLProxy::MySQLResult result;
       if (OB_FAIL(GCTX.sql_proxy_->read(result, sql.ptr()))) {}
@@ -298,12 +301,13 @@ int process_row(ObIAllocator &allocator, const ObTableSchema &schema, const ObSq
   }
   ObSqlString sql;
   if (OB_SUCC(ret) && terminal) {
-    if (OB_FAIL(sql.append_fmt("UPDATE %s SET %s=JSON_REMOVE(%s,'$.owner','$.lease')%s",
+    if (OB_FAIL(sql.append_fmt("UPDATE %s SET %s=JSON_REMOVE(%s,'$.owner','$.lease','$.eligible_us','$.request_id')%s",
         table.ptr(), QUEUE, queue.ptr(), assignments.ptr()))) {}
     else { ret = write_owned(sql, predicate, owner, schema); }
   } else if (OB_SUCC(ret)) {
-    if (OB_FAIL(sql.append_fmt("UPDATE %s SET %s=JSON_SET(%s,'$.owner','','$.lease',%ld)",
-        table.ptr(), QUEUE, QUEUE, ObTimeUtility::current_time() + 100000))) {}
+    const int64_t next_attempt = ObTimeUtility::current_time() + 500000;
+    if (OB_FAIL(sql.append_fmt("UPDATE %s SET %s=JSON_SET(%s,'$.owner','','$.lease',%ld,'$.eligible_us',%ld)",
+        table.ptr(), QUEUE, QUEUE, next_attempt, next_attempt))) {}
     else { ret = write_owned(sql, predicate, owner, schema); }
   }
   return ret;
@@ -314,23 +318,30 @@ int poll_table(ObIAllocator &allocator, ObSchemaGetterGuard &guard, const ObTabl
 {
   int ret = OB_SUCCESS;
   const ObDatabaseSchema *database = nullptr;
-  ObSqlString table, pending, select;
+  ObSqlString table, pending, select, needs_clear;
   if (OB_FAIL(guard.get_database_schema(schema.get_database_id(), database))) {}
   else if (OB_ISNULL(database)) { ret = OB_TABLE_NOT_EXIST; }
   else if (OB_FAIL(identifier(table, database->get_database_name_str()))) {}
   else if (OB_FAIL(table.append("."))) {}
   else if (OB_FAIL(identifier(table, schema.get_table_name_str()))) {}
   else if (OB_FAIL(pending.append("(0"))) {}
+  else if (OB_FAIL(needs_clear.append("(0"))) {}
   for (auto it = schema.column_begin(); OB_SUCC(ret) && it != schema.column_end(); ++it) {
     const ObColumnSchemaV2 &column = **it;
     if (!column.is_ai_column()) { continue; }
-    if (OB_FAIL(pending.append_fmt(" OR COALESCE(JSON_UNQUOTE(JSON_EXTRACT(%s,", QUEUE))) {}
+    AiColumnInfo info;
+    if (OB_FAIL(info.decode(allocator, column.get_ai_column_info()))) {}
+    else if (OB_FAIL(pending.append_fmt(" OR COALESCE(JSON_UNQUOTE(JSON_EXTRACT(%s,", QUEUE))) {}
     else if (OB_FAIL(column_path(pending, column.get_column_id(), "status"))) {}
-    else if (OB_FAIL(pending.append(")),'PENDING')='PENDING' OR COALESCE(JSON_UNQUOTE(JSON_EXTRACT("))) {}
-    else if (OB_FAIL(pending.append_fmt("%s,", QUEUE))) {}
-    else if (OB_FAIL(column_path(pending, column.get_column_id(), "definition"))) {}
-    else if (OB_FAIL(pending.append(")),'')<>"))) {}
-    else { ret = literal(pending, column.get_ai_column_info()); }
+    else if (OB_FAIL(pending.append(")),'PENDING')='PENDING' OR "))) {}
+    else if (OB_FAIL(definition_changed(pending, column))) {}
+    else if (OB_FAIL(needs_clear.append(" OR ("))) {}
+    else if (OB_FAIL(definition_changed(needs_clear, column))) {}
+    else if (OB_FAIL(needs_clear.append(" AND ("))) {}
+    else if (OB_FAIL(identifier(needs_clear, column.get_column_name_str()))) {}
+    else if (OB_FAIL(needs_clear.append(" IS NOT NULL OR "))) {}
+    else if (OB_FAIL(identifier(needs_clear, info.stage_name_))) {}
+    else { ret = needs_clear.append(" IS NOT NULL))"); }
   }
   if (OB_SUCC(ret)) { ret = pending.append_fmt(") AND (COALESCE(CAST(JSON_UNQUOTE(JSON_EXTRACT(%s,'$.lease')) AS SIGNED),0)<=%ld OR COALESCE(JSON_UNQUOTE(JSON_EXTRACT(%s,'$.incarnation')),'')<>", QUEUE, ObTimeUtility::current_time(), QUEUE); }
   if (OB_SUCC(ret)) { ret = literal(pending, incarnation); }
@@ -342,13 +353,18 @@ int poll_table(ObIAllocator &allocator, ObSchemaGetterGuard &guard, const ObTabl
     if (k > 0) { ret = select.append(","); }
     if (OB_SUCC(ret)) { ret = column == nullptr ? OB_ERR_UNEXPECTED : identifier(select, column->get_column_name_str()); }
   }
-  if (OB_SUCC(ret)) { ret = select.append_fmt(" FROM %s WHERE %s LIMIT 1", table.ptr(), pending.ptr()); }
+  if (OB_SUCC(ret)) {
+    ret = select.append_fmt(",CAST(%s) AS SIGNED) FROM %s WHERE %s LIMIT 1",
+                            needs_clear.ptr(), table.ptr(), pending.ptr());
+  }
   ObSqlString predicate;
+  int64_t clear_old_results = 0;
   if (OB_SUCC(ret)) {
     ObMySQLProxy::MySQLResult result;
     if (OB_FAIL(GCTX.sql_proxy_->read(result, select.ptr()))) {}
     else if (OB_ISNULL(result.get_result())) { ret = OB_ERR_UNEXPECTED; }
     else if (OB_FAIL(result.get_result()->next())) {}
+    else if (OB_FAIL(result.get_result()->get_int(key.get_size(), clear_old_results))) {}
     else {
       for (int64_t k = 0; OB_SUCC(ret) && k < key.get_size(); ++k) {
         ObObj value;
@@ -378,13 +394,19 @@ int poll_table(ObIAllocator &allocator, ObSchemaGetterGuard &guard, const ObTabl
     const ObColumnSchemaV2 &column = **it;
     if (!column.is_ai_column()) { continue; }
     AiColumnInfo info;
-    ObSqlString changed, next;
+    ObSqlString changed, next, request_name;
     if (OB_FAIL(info.decode(allocator, column.get_ai_column_info()))) {}
-    else if (OB_FAIL(changed.append_fmt("COALESCE(JSON_UNQUOTE(JSON_EXTRACT(%s,", QUEUE))) {}
-    else if (OB_FAIL(column_path(changed, column.get_column_id(), "definition"))) {}
-    else if (OB_FAIL(changed.append(")),'')<>"))) {}
-    else if (OB_FAIL(literal(changed, column.get_ai_column_info()))) {}
-    for (int c = 0; OB_SUCC(ret) && c < 2; ++c) {
+    else if (OB_FAIL(definition_changed(changed, column))) {}
+    else if (OB_FAIL(info.request_column_name(request_name))) {}
+    else if (schema.get_column_schema(request_name.string()) != nullptr) {
+      if (OB_FAIL(identifier(claim, request_name.string()))) {}
+      else if (OB_FAIL(claim.append_fmt("=COALESCE(JSON_UNQUOTE(JSON_EXTRACT(%s,'$.request_id')),", QUEUE))) {}
+      else if (OB_FAIL(literal(claim, ObString(sizeof(uuid), uuid)))) {}
+      else { ret = claim.append("),"); }
+    }
+    // DML normally clears stale results before a claim. Avoid an assignment
+    // to the result column when no invalidation is needed by the worker.
+    for (int c = 0; clear_old_results != 0 && OB_SUCC(ret) && c < 2; ++c) {
       const ObString &name = c == 0 ? column.get_column_name_str() : info.stage_name_;
       if (OB_FAIL(identifier(claim, name))) {}
       else if (OB_FAIL(claim.append_fmt("=CASE WHEN %s THEN NULL ELSE ", changed.ptr()))) {}
@@ -406,6 +428,9 @@ int poll_table(ObIAllocator &allocator, ObSchemaGetterGuard &guard, const ObTabl
   }
   if (OB_FAIL(ret)) {}
   else if (OB_FAIL(literal(claim, ObString(sizeof(uuid), uuid)))) {}
+  else if (OB_FAIL(claim.append_fmt(",'$.request_id',COALESCE(JSON_UNQUOTE(JSON_EXTRACT(%s,'$.request_id')),", QUEUE))) {}
+  else if (OB_FAIL(literal(claim, ObString(sizeof(uuid), uuid)))) {}
+  else if (OB_FAIL(claim.append(")"))) {}
   else if (OB_FAIL(claim.append(",'$.incarnation',"))) {}
   else if (OB_FAIL(literal(claim, incarnation))) {}
   else if (OB_FAIL(claim.append_fmt(",'$.schema_version',%ld,'$.lease',%ld) WHERE (%s) AND (%s)",

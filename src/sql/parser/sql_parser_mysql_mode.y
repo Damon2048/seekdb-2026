@@ -14755,6 +14755,12 @@ alter_with_opt_hint TABLE relation_factor alter_table_actions
 | alter_with_opt_hint TABLE relation_factor RETRY AI COLUMN column_name opt_where
 {
   malloc_non_terminal_node($$, result->malloc_pool_, T_RETRY_AI_COLUMN, 4, $3, $7, $8, $1);
+  $$->is_tree_not_param_ = 1;
+}
+| alter_with_opt_hint TABLE relation_factor RETRY AI COLUMN column_name opt_where ',' alter_table_action_list
+{
+  malloc_non_terminal_node($$, result->malloc_pool_, T_RETRY_AI_COLUMN, 5, $3, $7, $8, $1, $10);
+  $$->is_tree_not_param_ = 1;
 }
 ;
 

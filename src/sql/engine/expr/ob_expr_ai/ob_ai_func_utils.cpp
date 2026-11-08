@@ -17,6 +17,7 @@
 #define USING_LOG_PREFIX SQL_ENG
 #include "ob_ai_func_utils.h"
 #include "ob_ai_func_client.h"
+#include "query/ai/ai_column_context.h"
 #include <cmath>
 #include <climits>
 #include "query/engine/expr/ob_ai_model_resolver.h"
@@ -1456,6 +1457,9 @@ int ObAIFuncModel::call_completion(ObString &prompt, ObJsonObject *config, ObStr
   ObIJsonBase *result_base = nullptr;
   ObAIFuncIComplete *complete_provider = nullptr;
   ObString prompt_str;
+  if (const char *hint = query::AiColumnExecutionGuard::output_hint(); hint != nullptr) {
+    prompt_str = ObString(hint);
+  }
   ObString result_str;
   ObAIFuncClient client;
   ObString unencrypted_access_key;

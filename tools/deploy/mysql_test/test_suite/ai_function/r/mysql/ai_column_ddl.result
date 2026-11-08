@@ -23,11 +23,11 @@ ERROR HY000: Incorrect arguments to AI COLUMN options
 CREATE TABLE q23_bad(id INT,tags JSON AI COLUMN(AI_COMPLETE('q23_text','x')) WITH(max_retries=-1));
 ERROR HY000: Incorrect arguments to AI COLUMN options
 CREATE TABLE q23_bad(id INT,emb VECTOR(4) AI COLUMN(AI_EMBED('q23_embed','x',3)));
-ERROR HY000: Incorrect arguments to AI COLUMN definition
+ERROR 22000: inconsistent dimension: expected 4 got 3
 CREATE TABLE q23_bad(id INT,tags JSON AI COLUMN(AI_COMPLETE('q23_text',tags)));
-ERROR HY000: Incorrect arguments to AI COLUMN definition
+ERROR 0A000: Not supported feature or function
 CREATE TABLE q23_bad(id INT,a JSON AI COLUMN(AI_COMPLETE('q23_text',b)),b JSON AI COLUMN(AI_COMPLETE('q23_text','x')));
-ERROR HY000: Incorrect arguments to AI COLUMN definition
+ERROR 0A000: Not supported feature or function
 DROP TABLE q23_docs;
 DROP USER IF EXISTS q23_limited@'%';
 CREATE USER q23_limited@'%';
