@@ -216,7 +216,7 @@ try
   ObString secure;
   if (OB_FAIL(session.get_sys_variable(SYS_VAR_ENABLE_FILE_SQL, enabled))) {
   } else if (!enabled) {
-    return file_sql_report(OB_INVALID_ARGUMENT, "enable_file_sql is OFF");
+    return file_sql_report(OB_NOT_SUPPORTED, "file SQL: enable_file_sql is OFF");
   } else if (GCTX.schema_service_ == nullptr) {
     ret = OB_ERR_UNEXPECTED;
   } else if (OB_FAIL(schema::ObSchemaUtils::get_runtime_varchar_variable(

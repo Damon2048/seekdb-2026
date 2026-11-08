@@ -97,8 +97,10 @@ std::string canonical(const std::string &path)
 {
   valid_path(path);
   std::array<char, 4096> buffer{};
-  require(::realpath(path.c_str(), buffer.data()) != nullptr, "cannot resolve local path: " + path,
-          errno == ENOENT ? OB_FILE_NOT_EXIST : OB_ERR_NO_PRIV_DIRECT_PATH_ACCESS);
+  if (::realpath(path.c_str(), buffer.data()) == nullptr) {
+    const int code = errno == ENOENT ? OB_FILE_NOT_EXIST : OB_ERR_NO_PRIV_DIRECT_PATH_ACCESS;
+    throw Failure(code, "cannot resolve local path: " + path);
+  }
   return buffer.data();
 }
 std::string root_path(const std::string &root)
@@ -121,22 +123,38 @@ std::string relative(const std::string &path, const std::string &root)
 }
 Fd walk(const std::string &root, const std::string &rel, bool directory)
 {
-  Fd current(::open(root.c_str(), O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW));
-  require(current.value >= 0, "cannot open secure_file_priv", OB_ERR_NO_PRIV_DIRECT_PATH_ACCESS);
+  Fd current(::open("/", O_RDONLY | O_CLOEXEC | O_DIRECTORY));
+  require(current.value >= 0, "cannot open filesystem root", OB_ERR_NO_PRIV_DIRECT_PATH_ACCESS);
+  // Open every component of the canonical security root as well. An
+  // absolute open with O_NOFOLLOW only protects its final component.
+  std::string path = root.substr(1);
+  if (!rel.empty()) {
+    if (!path.empty()) {
+      path += '/';
+    }
+    path += rel;
+  }
   size_t pos = 0;
-  while (pos < rel.size()) {
-    auto end = rel.find('/', pos);
+  while (pos < path.size()) {
+    auto end = path.find('/', pos);
     bool last = end == std::string::npos;
-    auto part = rel.substr(pos, last ? rel.size() - pos : end - pos);
+    auto part = path.substr(pos, last ? path.size() - pos : end - pos);
     require(!part.empty() && part != "." && part != "..", "invalid secure path component",
             OB_ERR_NO_PRIV_DIRECT_PATH_ACCESS);
-    int flags = O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK;
-    if (!last || directory) {
-      flags |= O_DIRECTORY;
+    int flags = O_CLOEXEC | O_NOFOLLOW;
+    if (!last) {
+      flags |= O_PATH | O_DIRECTORY;
+    } else {
+      flags |= O_RDONLY | O_NONBLOCK;
+      if (directory) {
+        flags |= O_DIRECTORY;
+      }
     }
     Fd next(::openat(current.value, part.c_str(), flags));
-    require(next.value >= 0, "cannot securely open path component: " + part,
-            errno == ENOENT ? OB_FILE_NOT_EXIST : OB_ERR_NO_PRIV_DIRECT_PATH_ACCESS);
+    if (next.value < 0) {
+      const int code = errno == ENOENT ? OB_FILE_NOT_EXIST : OB_ERR_NO_PRIV_DIRECT_PATH_ACCESS;
+      throw Failure(code, "cannot securely open path component: " + part);
+    }
     current = std::move(next);
     if (last) {
       break;
@@ -260,6 +278,9 @@ bool integer(const std::string &s, int64_t &v)
   auto b = s.data(), e = b + s.size();
   if (*b == '+') {
     ++b;
+    if (b == e || *b < '0' || *b > '9') {
+      return false;
+    }
   }
   if (b == e) {
     return false;
@@ -291,7 +312,10 @@ bool number(const std::string &s, double &v)
   char *end = nullptr;
   errno = 0;
   v = strtod_l(s.c_str(), &end, locale.value);
-  return end == s.c_str() + s.size() && errno != ERANGE && std::isfinite(v);
+  // strtod can set ERANGE for a representable subnormal. Preserve those values,
+  // but do not silently turn a nonzero, out-of-range literal into zero.
+  return end == s.c_str() + s.size() && std::isfinite(v) &&
+         (errno != ERANGE || v != 0.0);
 }
 int64_t civil_days(int y, unsigned m, unsigned d)
 {
@@ -417,6 +441,8 @@ void validate_options(const Options &o)
   require(
       (!o.quote || static_cast<unsigned char>(o.quote) < 128) && o.quote != '\n' && o.quote != '\r',
       "invalid CSV quote");
+  require(static_cast<unsigned char>(o.escape) < 128 && o.escape != '\n' && o.escape != '\r',
+          "invalid CSV escape");
   require(o.null_text.size() <= 1024 && utf8(o.null_text) &&
               o.null_text.find_first_of(std::string(1, o.delimiter) + "\r\n" +
                                         (o.quote ? std::string(1, o.quote) : std::string())) ==
@@ -705,7 +731,14 @@ struct FileReader::Impl {
       return false;
     }
     cells.clear();
-    size_t record = 0;
+    const uint64_t start = offset - (end - begin);
+    const auto consume = [&]() {
+      const int c = get();
+      if (offset - (end - begin) - start > MAX_RECORD) {
+        throw Failure(OB_INVALID_DATA, "CSV record exceeds 8 MiB");
+      }
+      return c;
+    };
     bool more = true;
     while (more) {
       Cell c;
@@ -713,17 +746,15 @@ struct FileReader::Impl {
       bool quoted = spec.options.quote && peek() == spec.options.quote;
       bool closed = false;
       if (quoted) {
-        get();
+        consume();
       }
       for (;;) {
-        int v = get();
-        ++record;
-        require(record <= MAX_RECORD, "CSV record exceeds 8 MiB");
+        int v = consume();
         if (quoted && !closed) {
           require(v != EOF, "unterminated quoted CSV field");
           if (v == spec.options.escape && spec.options.escape != spec.options.quote &&
               spec.options.escape) {
-            int next = get();
+            int next = consume();
             require(next != EOF, "unterminated CSV escape");
             if (next == spec.options.quote || next == spec.options.escape) {
               v = next;
@@ -733,7 +764,7 @@ struct FileReader::Impl {
             }
           } else if (v == spec.options.quote) {
             if (peek() == spec.options.quote && spec.options.escape == spec.options.quote) {
-              get();
+              consume();
               v = spec.options.quote;
             } else {
               closed = true;
@@ -746,7 +777,7 @@ struct FileReader::Impl {
           }
           if (v == '\n' || v == '\r' || v == EOF) {
             if (v == '\r' && peek() == '\n') {
-              get();
+              consume();
             }
             more = false;
             break;
@@ -781,6 +812,7 @@ struct FileReader::Impl {
             return false;
           }
           record_line = line;
+          text.clear();
           continue;
         }
         break;
@@ -1168,12 +1200,14 @@ struct CsvWriter::Impl {
       }
       if (cells[i].is_null) {
         text += spec.options.null_text;
+        require(text.size() < MAX_RECORD, "export row exceeds 8 MiB");
         continue;
       }
       const auto &s = cells[i].text;
       require(utf8(s), "CSV export requires UTF-8 text");
       require(s.size() <= MAX_FIELD, "export field exceeds 1 MiB");
-      bool quoted = s == spec.options.null_text ||
+      bool quoted = (i == 0 && s.compare(0, 3, "\xef\xbb\xbf") == 0) ||
+                    s == spec.options.null_text ||
                     s.find_first_of(std::string(1, spec.options.delimiter) + "\r\n" +
                                     spec.options.quote) != std::string::npos;
       require(!quoted || spec.options.quote, "CSV quote is disabled but field needs quoting");
@@ -1191,7 +1225,7 @@ struct CsvWriter::Impl {
       if (quoted) {
         text += spec.options.quote;
       }
-      require(text.size() <= MAX_RECORD, "export row exceeds 8 MiB");
+      require(text.size() < MAX_RECORD, "export row exceeds 8 MiB");
     }
     text += '\n';
     write(text);
@@ -1209,6 +1243,8 @@ int CsvWriter::open(const ScanSpec &s, const std::string &secure)
 {
   auto &p = *impl_;
   return protect(p.error, [&] {
+    require(p.fd.value < 0 && p.temp.empty() && !p.finished,
+            "CSV export is already open", OB_INVALID_ARGUMENT);
     validate_options(s.options);
     valid_path(s.path);
     p.spec = s;
@@ -1227,12 +1263,15 @@ int CsvWriter::open(const ScanSpec &s, const std::string &secure)
     require(exists < 0 && errno == ENOENT, "CSV export target already exists",
             OB_FILE_ALREADY_EXIST);
     for (unsigned i = 0; i < 100; ++i) {
-      p.temp = ".seekdb-copy-" + std::to_string(getpid()) + "-" +
+      auto candidate = ".seekdb-copy-" + std::to_string(getpid()) + "-" +
                std::to_string(reinterpret_cast<uintptr_t>(&p)) + "-" + std::to_string(i);
-      int fd = openat(p.parent.value, p.temp.c_str(),
+      int fd = openat(p.parent.value, candidate.c_str(),
                       O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
       if (fd >= 0) {
         p.fd = Fd(fd);
+        // The destructor may unlink only a file this writer actually created.
+        // swap is noexcept, including when allocation fails during later writes.
+        p.temp.swap(candidate);
         break;
       }
       require(errno == EEXIST, "cannot create CSV export temporary file");
@@ -1257,13 +1296,17 @@ int CsvWriter::finish()
   return protect(p.error, [&] {
     require(p.fd.value >= 0 && !p.finished, "CSV export is not open");
     require(fsync(p.fd.value) == 0, "cannot sync CSV export");
-    require(linkat(p.parent.value, p.temp.c_str(), p.parent.value, p.name.c_str(), 0) == 0,
-            "cannot publish CSV export; target may already exist",
-            errno == EEXIST ? OB_FILE_ALREADY_EXIST : OB_IO_ERROR);
-    require(unlinkat(p.parent.value, p.temp.c_str(), 0) == 0,
-            "cannot remove export temporary name");
-    p.temp.clear();
+    if (linkat(p.parent.value, p.temp.c_str(), p.parent.value, p.name.c_str(), 0) != 0) {
+      const int code = errno == EEXIST ? OB_FILE_ALREADY_EXIST : OB_IO_ERROR;
+      throw Failure(code, "cannot publish CSV export");
+    }
+    // Publication is the commit point. A cleanup failure must not turn an
+    // already visible, complete export into a failed query. Retain ownership
+    // of the temporary link so destruction retries cleanup.
     p.finished = true;
+    if (unlinkat(p.parent.value, p.temp.c_str(), 0) == 0) {
+      p.temp.clear();
+    }
   });
 }
 }  // namespace file_sql

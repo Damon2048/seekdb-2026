@@ -4,6 +4,7 @@
 #include <unistd.h>
 
 #include <fstream>
+#include <limits>
 
 #include "sql/engine/basic/file_sql/file_scan_utils.h"
 using namespace oceanbase::common;
@@ -352,4 +353,107 @@ TEST(FileScanUtils, dates_before_epoch_remain_signed)
   EXPECT_EQ(-1000000,object.get_datetime());
   ASSERT_EQ(OB_SUCCESS,to_object(Cell{"0001-01-01",false},Kind::DATE,object,error));
   EXPECT_EQ(-719162,object.get_date());
+}
+
+TEST(FileScanUtils, numeric_lexemes_and_subnormals_preserve_values)
+{
+  for (const char *text : {"+-1", "++1", "--1", "-+1", "+", "-", "1e9999", "1e-9999"}) {
+    EXPECT_EQ(Kind::VARCHAR, classify(text)) << text;
+  }
+  EXPECT_EQ(Kind::BIGINT, classify("+9223372036854775807"));
+  for (const char *text : {"4.9406564584124654e-324", "-4.9406564584124654e-324"}) {
+    EXPECT_EQ(Kind::DOUBLE, classify(text));
+    std::string error;
+    ObObj value;
+    ASSERT_EQ(OB_SUCCESS, to_object(Cell{text, false}, Kind::DOUBLE, value, error)) << error;
+    EXPECT_EQ(text[0] == '-' ? -std::numeric_limits<double>::denorm_min()
+                            : std::numeric_limits<double>::denorm_min(), value.get_double());
+  }
+  FileSqlFixture f;
+  auto spec = f.schema(f.write("lexemes.csv", "value\n1\n+-1\n"));
+  ASSERT_EQ(Kind::VARCHAR, spec.columns[0].kind);
+  FileReader reader;
+  ASSERT_EQ(OB_SUCCESS, reader.open(spec, f.directory, {0}));
+  std::vector<Cell> row;
+  ASSERT_EQ(OB_SUCCESS, reader.next(row));
+  ASSERT_EQ(OB_SUCCESS, reader.next(row));
+  EXPECT_EQ("+-1", row[0].text);
+}
+
+TEST(FileScanUtils, jsonl_blank_lines_do_not_accumulate_into_a_record)
+{
+  FileSqlFixture f;
+  std::string text;
+  const std::string blank = std::string(1024, ' ') + "\r\n";
+  for (size_t i = 0; i <= MAX_RECORD / 1024; ++i) { text += blank; }
+  text += "{\"id\":7}\n\t\r\n{\"id\":8}\n";
+  auto spec = f.schema(f.write("blank.jsonl", text), Format::JSONL);
+  ASSERT_EQ(2, spec.rows);
+  FileReader reader;
+  ASSERT_EQ(OB_SUCCESS, reader.open(spec, f.directory, {0}));
+  std::vector<Cell> row;
+  ASSERT_EQ(OB_SUCCESS, reader.next(row));
+  EXPECT_EQ("7", row[0].text);
+  ASSERT_EQ(OB_SUCCESS, reader.next(row));
+  EXPECT_EQ("8", row[0].text);
+  EXPECT_EQ(OB_ITER_END, reader.next(row));
+  ASSERT_EQ(OB_SUCCESS, reader.rewind());
+  ASSERT_EQ(OB_SUCCESS, reader.next(row));
+  EXPECT_EQ("7", row[0].text);
+}
+
+TEST(FileScanUtils, export_does_not_replace_a_target_created_during_query)
+{
+  FileSqlFixture f;
+  auto spec = f.schema(f.write("input.csv", "id\n1\n"));
+  spec.format = Format::COPY;
+  spec.path = f.directory + "/output.csv";
+  {
+    CsvWriter writer;
+    ASSERT_EQ(OB_SUCCESS, writer.open(spec, f.directory));
+    ASSERT_EQ(OB_SUCCESS, writer.row({{"1", false}}));
+    EXPECT_EQ(OB_INVALID_ARGUMENT, writer.open(spec, f.directory));
+    f.write("output.csv", "existing data\n");
+    EXPECT_EQ(OB_FILE_ALREADY_EXIST, writer.finish());
+  }
+  std::ifstream output(spec.path);
+  std::string line;
+  ASSERT_TRUE(std::getline(output, line));
+  EXPECT_EQ("existing data", line);
+  std::vector<std::string> temps;
+  ASSERT_EQ(OB_SUCCESS, discover(f.directory + "/.seekdb-copy-*", f.directory, temps, f.error));
+  EXPECT_TRUE(temps.empty());
+}
+
+TEST(FileScanUtils, csv_record_limit_counts_escaped_bytes)
+{
+  FileSqlFixture f;
+  // Each field decodes to less than 1 MiB, but the escaped row on disk
+  // exceeds 8 MiB. Count both bytes of each doubled quote.
+  const std::string field = "\"" + std::string(2 * (MAX_FIELD - 1), '"') + "\"";
+  std::string csv = "a,b,c,d,e\n" + field;
+  for (int i = 0; i < 4; ++i) {
+    csv += "," + field;
+  }
+  ScanSpec spec;
+  spec.path = f.write("oversized.csv", csv + "\n");
+  EXPECT_EQ(OB_INVALID_DATA, infer(spec, f.directory, f.error));
+  EXPECT_NE(std::string::npos, f.error.find("CSV record exceeds 8 MiB")) << f.error;
+}
+
+TEST(FileScanUtils, export_preserves_bom_in_first_header)
+{
+  FileSqlFixture f;
+  ScanSpec spec;
+  spec.path = f.directory + "/bom.csv";
+  f.files.push_back(spec.path);
+  const std::string name = "\xef\xbb\xbf" "name";
+  spec.columns = {{name, Kind::VARCHAR, 16}};
+  CsvWriter writer;
+  ASSERT_EQ(OB_SUCCESS, writer.open(spec, f.directory));
+  ASSERT_EQ(OB_SUCCESS, writer.row({{"value", false}}));
+  ASSERT_EQ(OB_SUCCESS, writer.finish());
+  const auto imported = f.schema(spec.path);
+  ASSERT_EQ(1, imported.columns.size());
+  EXPECT_EQ(name, imported.columns[0].name);
 }

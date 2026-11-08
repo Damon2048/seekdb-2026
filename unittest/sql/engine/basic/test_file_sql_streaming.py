@@ -9,6 +9,7 @@ import argparse
 from pathlib import Path
 import subprocess
 import tempfile
+import threading
 
 
 def main():
@@ -31,8 +32,23 @@ def main():
         return "'" + str(value).replace('\\', '\\\\').replace("'", "''") + "'"
 
     def sql(statement):
-        return subprocess.check_output(client + ['SET enable_file_sql=ON;SET ob_query_timeout=600000000;' + statement],
-                                       text=True, stderr=subprocess.PIPE).strip()
+        # Sampling only after execution misses transient full-file materialization.
+        stop = threading.Event()
+
+        def sample():
+            while not stop.is_set():
+                peak[0] = max(peak[0], rss())
+                stop.wait(0.01)
+
+        monitor = threading.Thread(target=sample, daemon=True)
+        monitor.start()
+        try:
+            return subprocess.check_output(client + ['SET enable_file_sql=ON;SET ob_query_timeout=600000000;' + statement],
+                                           text=True, stderr=subprocess.PIPE).strip()
+        finally:
+            stop.set()
+            monitor.join()
+            peak[0] = max(peak[0], rss())
 
     def rss():
         for line in Path(f'/proc/{args.pid}/status').read_text().splitlines():
@@ -40,8 +56,10 @@ def main():
                 return int(line.split()[1])
         raise AssertionError('no RSS counter')
 
-    before = rss()
+    peak = [rss()]
     previous = sql('SELECT @@GLOBAL.secure_file_priv')
+    before = rss()
+    peak[0] = before
     with tempfile.TemporaryDirectory(prefix='seekdb-file-stream-', dir=args.workdir) as temporary:
         directory = Path(temporary)
         source, output = directory / 'input.csv', directory / 'output.csv'
@@ -58,9 +76,9 @@ def main():
             sql(f'COPY (SELECT id,payload FROM read_csv({literal(source)})) TO {literal(output)} (HEADER true)')
             assert sql(f'SELECT COUNT(*),SUM(id) FROM read_csv({literal(output)})') == expected
             assert not list(directory.glob('.seekdb-copy-*')), 'temporary output leaked'
-            delta = max(0, rss() - before)
+            delta = max(0, peak[0] - before)
             assert delta < 64 * 1024, f'RSS increased by {delta} KiB; source is {source.stat().st_size} bytes'
-            print(f'PASS rows={args.rows} input_bytes={source.stat().st_size} rss_delta_kib={delta}')
+            print(f'PASS rows={args.rows} input_bytes={source.stat().st_size} peak_rss_delta_kib={delta}')
         finally:
             sql('SET GLOBAL secure_file_priv=' + ('NULL' if previous == 'NULL' else literal(previous)))
 

@@ -9,7 +9,7 @@ SET SESSION enable_file_sql=OFF;
 DESCRIBE SELECT 1;
 --enable_result_log
 --replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
---error 4016
+--error 1235
 eval SELECT COUNT(*) FROM read_csv('$csv');
 SET SESSION enable_file_sql=ON;
 --replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE

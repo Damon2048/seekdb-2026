@@ -49,7 +49,7 @@ eval PREPARE file_sql_read FROM 'SELECT COUNT(*) AS n FROM read_csv(''$file_sql_
 EXECUTE file_sql_read;
 SET SESSION enable_file_sql=OFF;
 --replace_result $file_sql_dir FILE_SQL_DATA $file_sql_fixture FILE_SQL_FIXTURE
---error 4016
+--error 1235
 EXECUTE file_sql_read;
 SET SESSION enable_file_sql=ON;
 SET GLOBAL secure_file_priv='';

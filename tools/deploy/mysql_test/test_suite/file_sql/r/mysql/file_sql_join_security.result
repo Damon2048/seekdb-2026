@@ -29,7 +29,7 @@ ERROR HY000: insufficient privileges to do direct path access
 ERROR HY000: insufficient privileges to do direct path access
 n
 4
-ERROR HY000: file SQL: enable_file_sql is OFF
+ERROR 0A000: file SQL: enable_file_sql is OFF not supported
 ERROR HY000: insufficient privileges to do direct path access
 ERROR HY000: file SQL: input file changed during file SQL: FILE_SQL_DATA/change.csv
 ERROR 22032: Invalid JSON text in argument.

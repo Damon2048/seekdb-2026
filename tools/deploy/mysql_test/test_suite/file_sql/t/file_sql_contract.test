@@ -1,0 +1,47 @@
+--disable_query_log
+SELECT @@SESSION.enable_file_sql AS default_enabled;
+--source test_suite/file_sql/include/file_sql_setup.inc
+--disable_query_log
+SET SESSION enable_file_sql=OFF;
+--error 1235
+eval SELECT COUNT(*) FROM read_csv('$file_sql_dir/people.csv');
+--error 1235
+eval SELECT * FROM read_json('$file_sql_dir/departments.jsonl');
+--error 1235
+eval SELECT * FROM read_ndjson('$file_sql_dir/departments.jsonl');
+--error 1235
+eval SELECT * FROM read_parquet('$file_sql_dir/snappy.parquet');
+--error 1235
+eval SELECT * FROM glob('$file_sql_dir/*.csv');
+--error 1235
+eval DESCRIBE SELECT * FROM read_csv('$file_sql_dir/people.csv');
+--error 1235
+eval COPY (SELECT 1) TO '$file_sql_dir/disabled.csv';
+SELECT 1 AS ordinary_sql;
+SET SESSION enable_file_sql=ON;
+--replace_result $file_sql_dir FILE_SQL_DATA
+eval SELECT COUNT(*) AS n,COUNT(empty) AS nonnull,COUNT(label) AS labels,SUM(id) AS total FROM read_csv('$file_sql_dir/join_edges.csv');
+eval SELECT COUNT(*) AS n,SUM(id) AS total,MIN(id) AS low,MAX(id) AS high FROM read_csv('$file_sql_dir/join_edges.csv') WHERE id<0;
+eval SELECT c.id,j.label FROM read_csv('$file_sql_dir/join_edges.csv') c INNER JOIN read_ndjson('$file_sql_dir/join_edges.jsonl') j ON c.k=j.k ORDER BY c.id,j.label;
+eval SELECT /*+ USE_NL(c j) */ c.id,j.label FROM read_csv('$file_sql_dir/join_edges.csv') c LEFT JOIN read_json('$file_sql_dir/join_edges.jsonl') j ON c.k=j.k ORDER BY c.id,j.label;
+eval SELECT k,COUNT(*) AS n,SUM(id) AS total FROM read_csv('$file_sql_dir/join_edges.csv') GROUP BY k HAVING COUNT(*)>1 ORDER BY k;
+eval SELECT id AS last_id,CONCAT(label,'!') AS renamed FROM read_csv('$file_sql_dir/join_edges.csv') WHERE id>0 ORDER BY id DESC LIMIT 1;
+eval PREPARE file_sql_edges FROM 'SELECT COUNT(*) AS n,SUM(id) AS total FROM read_csv(''$file_sql_dir/join_edges.csv'')';
+EXECUTE file_sql_edges;
+EXECUTE file_sql_edges;
+SET SESSION enable_file_sql=OFF;
+--error 1235
+EXECUTE file_sql_edges;
+SET SESSION enable_file_sql=ON;
+DEALLOCATE PREPARE file_sql_edges;
+eval PREPARE file_sql_description FROM 'DESCRIBE SELECT * FROM read_csv(''$file_sql_dir/join_edges.csv'')';
+--replace_column 6 EMPTY
+EXECUTE file_sql_description;
+SET SESSION enable_file_sql=OFF;
+--error 1235
+EXECUTE file_sql_description;
+SET SESSION enable_file_sql=ON;
+DEALLOCATE PREPARE file_sql_description;
+eval COPY (SELECT id,label FROM read_csv('$file_sql_dir/join_edges.csv') WHERE id<0) TO '$file_sql_dir/header_only.csv';
+eval SELECT COUNT(*) AS n FROM read_csv('$file_sql_dir/header_only.csv');
+--source test_suite/file_sql/include/file_sql_cleanup.inc

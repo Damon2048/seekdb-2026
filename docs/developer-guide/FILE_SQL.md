@@ -2,6 +2,8 @@
 
 本功能面向单进程、本地只读文件，默认关闭。查询通过 seekdb 原生表函数算子、优化器和执行器完成；不创建用户表，不导入数据，不调用外部查询引擎。
 
+功能关闭时，文件读取、发现、DESCRIBE 和 COPY 返回 MySQL 错误 1235（SQLSTATE 0A000）。
+
 ```sql
 -- secure_file_priv 需要通过本机 Unix Socket 连接配置。
 SET GLOBAL secure_file_priv='/absolute/allowed/data';
@@ -57,6 +59,7 @@ Schema 推断、扫描、重扫、扫描关闭及 COPY 发布前核对设备、i
 - `unittest/sql/engine/basic/test_file_scan_utils.cpp`：全量推断、数值边界、日期、UTF-8、CSV 转义／换行／NULL、JSONL 字段并集、坏行、文件变化、路径逃逸、原子导出及 Parquet 页面。
 - `tools/deploy/mysql_test/test_suite/file_sql/t/file_sql_basic.test`：三种格式、动态列、聚合、发现、COPY 导出读回。
 - `tools/deploy/mysql_test/test_suite/file_sql/t/file_sql_join_security.test`：跨格式 INNER／LEFT JOIN、重扫、非法选项、路径边界、预备语句开关与文件变化、COPY 失败清理。
+- `tools/deploy/mysql_test/test_suite/file_sql/t/file_sql_contract.test`：默认关闭、各入口错误码、重复键与 NULL 键 JOIN、空集聚合和仅有表头的导出。
 
 测试数据在 `test_suite/file_sql/data/`；CSV／JSONL 可直接查看。Parquet 二进制夹具由 PyArrow 26.0.0 独立生成，包含 plain、Snappy 字典、V2、CRC、多页面及多 Row Group。另有一个未投影列采用暂不支持编码的文件，用来证明列裁剪真实生效。PyArrow 仅用于生成测试夹具，数据库运行和测试执行不依赖它。
 
@@ -66,7 +69,7 @@ cmake --build build_release --target seekdb sql_tests share_tests storage_tests 
   -R '^(sql|share|storage)_tests_shard_' --output-on-failure
 ```
 
-Mysqltest 使用专用实例及本机 Unix Socket。设置 `MYSQL_TEST_DIR` 为 `tools/deploy/mysql_test` 的绝对路径后运行两组测试；include 脚本在 `var/file_sql_<port>/` 部署并清理带标记的专用目录，并恢复安全目录和功能开关。部署脚本拒绝删除未标记目录。测试不能在使用业务数据的实例上运行。
+Mysqltest 使用专用实例及本机 Unix Socket。设置 `MYSQL_TEST_DIR` 为 `tools/deploy/mysql_test` 的绝对路径后运行上述测试。include 脚本在 `var/file_sql_<port>/` 部署并清理带标记的专用目录，并恢复安全目录和功能开关。部署脚本拒绝删除未标记目录。测试不能在使用业务数据的实例上运行。
 
 Parquet 实现依据 [Apache Parquet 格式定义](https://github.com/apache/parquet-format/blob/master/src/main/thrift/parquet.thrift) 和 [官方编码说明](https://parquet.apache.org/docs/file-format/data-pages/encodings/)。本实现解码文件存储结构，不引入外部 SQL 执行能力。
 
