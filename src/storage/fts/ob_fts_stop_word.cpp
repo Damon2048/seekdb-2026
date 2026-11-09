@@ -74,34 +74,36 @@ void ObStopWordChecker::destroy()
 int ObStopWordChecker::check_stopword(const ObFTWord &word, bool &is_stopword)
 {
   int ret = OB_SUCCESS;
-  
-  
-  common::ObArenaAllocator allocator(lib::ObMemAttr("ChkStopWord"));
+  auto lookup = [&](const common::ObString &text) {
+    ObFTWord converted(text.length(), text.ptr(), stopword_type_);
+    int result = stopword_set_.exist_refactored(converted);
+    if (OB_HASH_NOT_EXIST == result || OB_HASH_EXIST == result) {
+      is_stopword = (OB_HASH_EXIST == result);
+      result = OB_SUCCESS;
+    } else if (OB_SUCCESS == result) {
+      result = OB_ERR_UNEXPECTED;
+    }
+    return result;
+  };
   if (OB_UNLIKELY(!inited_)) {
     ret = OB_NOT_INIT;
   } else if (OB_UNLIKELY(word.empty())) {
     ret = OB_INVALID_ARGUMENT;
   } else {
-    common::ObString cmp_str;
-    // do nothing set out with in if type is the same.
-    if (OB_FAIL(common::ObCharset::charset_convert(
-                                       allocator,
-                                       word.get_word().get_string(),
-                                       word.get_collation_type(),
-                                       stopword_type_.get_collation_type(),
-                                       cmp_str))) {
+    // Encoding conversion is unnecessary within a charset. Keep the
+    // destination collation for membership (including accent equivalence).
+    const ObCollationType source = word.get_collation_type();
+    const ObCollationType target = stopword_type_.get_collation_type();
+    if (ObCharset::is_valid_collation(source)
+        && ObCharset::charset_type_by_coll(source) == ObCharset::charset_type_by_coll(target)) {
+      ret = lookup(word.get_word().get_string());
     } else {
-      ObFTWord converted(cmp_str.length(), cmp_str.ptr(), stopword_type_);
-      ret = stopword_set_.exist_refactored(converted);
-      if (OB_HASH_NOT_EXIST == ret) {
-        is_stopword = false;
-        ret = OB_SUCCESS;
-      } else if (OB_HASH_EXIST == ret) {
-        is_stopword = true;
-        ret = OB_SUCCESS;
-      } else if (OB_SUCC(ret)) {
-        ret = OB_ERR_UNEXPECTED;
+      common::ObArenaAllocator allocator(lib::ObMemAttr("ChkStopWord"));
+      common::ObString converted;
+      if (OB_FAIL(ObCharset::charset_convert(allocator, word.get_word().get_string(),
+                                            source, target, converted))) {
       } else {
+        ret = lookup(converted);
       }
     }
   }

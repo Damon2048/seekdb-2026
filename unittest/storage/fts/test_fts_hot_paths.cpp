@@ -23,6 +23,17 @@
 #include "storage/fts/ob_fts_parser_property.h"
 #include "storage/fts/ob_fts_stop_word.h"
 
+#include "lib/alloc/alloc_struct.h"
+#include "lib/container/ob_vector.h"
+#include "share/rc/ob_server_runtime.h"
+#include "storage/fts/dict/ob_ft_cache_container.h"
+#include "storage/fts/dict/ob_ft_dict.h"
+#include "storage/fts/dict/ob_ft_dict_def.h"
+#include "storage/fts/dict/ob_ft_dict_iterator.h"
+#define private public
+#include "storage/fts/dict/ob_ft_range_dict.h"
+#undef private
+
 using namespace oceanbase::common;
 using namespace oceanbase::storage;
 
@@ -193,4 +204,82 @@ TEST(FtsHotPaths, DISABLED_measure_hot_paths)
   ns = std::chrono::duration<double, std::nano>(Clock::now() - start).count();
   ASSERT_EQ(1000000, words.begin()->second);
   std::printf("aggregation_ns_per_word=%.3f words=1000000\n", ns / 1000000);
+}
+
+TEST(FtsHotPaths, stopwords_preserve_encoding_and_collation_equivalence)
+{
+  ASSERT_EQ(OB_SUCCESS, ObCharset::init_charset());
+  ObStopWordChecker checker;
+  ASSERT_EQ(OB_SUCCESS, checker.init());
+  struct Example { const char *text; bool expected; };
+  const Example examples[] = {{"the", true}, {"THE", true}, {"thé", true},
+      {"The ", true}, {"database", false}, {"数据库", false}, {"th", false}};
+  for (ObCollationType collation : {CS_TYPE_UTF8MB4_BIN, CS_TYPE_UTF8MB4_GENERAL_CI,
+      CS_TYPE_UTF8MB4_UNICODE_CI, CS_TYPE_BINARY}) {
+    ObArenaAllocator allocator(ObModIds::TEST);
+    for (const auto &example : examples) {
+      ObString encoded;
+      ASSERT_EQ(OB_SUCCESS, ObCharset::charset_convert(allocator, ObString(example.text),
+          CS_TYPE_UTF8MB4_BIN, collation, encoded)) << example.text << "/" << collation;
+      ObFTWord word(encoded.length(), encoded.ptr(), word_meta(collation));
+      bool actual = !example.expected;
+      ASSERT_EQ(OB_SUCCESS, checker.check_stopword(word, actual));
+      EXPECT_EQ(example.expected, actual) << example.text << "/" << collation;
+    }
+  }
+  bool actual = false;
+  // seekdb intentionally enables only UTF8MB4 and binary collations.
+  for (ObCollationType invalid : {CS_TYPE_INVALID, CS_TYPE_UTF16_BIN, CS_TYPE_LATIN1_BIN}) {
+    EXPECT_EQ(OB_INVALID_ARGUMENT, checker.check_stopword(
+        ObFTWord(3, "the", word_meta(invalid)), actual));
+  }
+  checker.destroy();
+}
+
+TEST(FtsHotPaths, dictionary_range_search_matches_linear_reference)
+{
+  ObArenaAllocator allocator(ObModIds::TEST);
+  ObFTDictDesc desc(ObString("test"), ObFTDictType::DICT_IK_MAIN,
+      CHARSET_UTF8MB4, CS_TYPE_UTF8MB4_BIN);
+  ObFTRangeDict dictionary(allocator, nullptr, desc);
+  const char *bounds[][2] = {{"a", "c"}, {"f", "z"}, {"中", "国"}, {"Ａ", "Ｚ"}};
+  for (const auto &bound : bounds) {
+    ObFTRangeDict::ObFTRange range;
+    ASSERT_EQ(OB_SUCCESS, range.start_.set_word(bound[0], strlen(bound[0])));
+    ASSERT_EQ(OB_SUCCESS, range.end_.set_word(bound[1], strlen(bound[1])));
+    // Identity only: find_first_char_range never dereferences the dictionary.
+    range.dict_ = reinterpret_cast<ObIFTDict *>(static_cast<uintptr_t>(dictionary.range_dicts_.size() + 1));
+    ASSERT_EQ(OB_SUCCESS, dictionary.range_dicts_.push_back(range));
+  }
+  const char *keys[] = {" ", "a", "b", "c", "d", "f", "z", "é", "中", "国", "日", "Ａ", "Ｚ", "😀"};
+  for (const char *key : keys) {
+    ObIFTDict *expected = nullptr;
+    int expected_ret = OB_ENTRY_NOT_EXIST;
+    for (const auto &range : dictionary.range_dicts_) {
+      if (range.start_.get_word().compare(ObString(key)) <= 0
+          && range.end_.get_word().compare(ObString(key)) >= 0) {
+        expected = range.dict_;
+        expected_ret = OB_SUCCESS;
+        break;
+      }
+    }
+    for (bool ordered : {true, false}) {
+      dictionary.ordered_ranges_ = ordered;
+      ObIFTDict *actual = nullptr;
+      EXPECT_EQ(expected_ret, dictionary.find_first_char_range(ObString(key), actual)) << key;
+      EXPECT_EQ(expected, actual) << key;
+    }
+  }
+  // The defensive path must keep the first matching range even when ranges
+  // overlap, rather than applying the binary-search ordering assumption.
+  ASSERT_EQ(OB_SUCCESS, dictionary.range_dicts_[0].end_.set_word("z", 1));
+  dictionary.ordered_ranges_ = false;
+  ObIFTDict *result = nullptr;
+  ASSERT_EQ(OB_SUCCESS, dictionary.find_first_char_range(ObString("f"), result));
+  EXPECT_EQ(dictionary.range_dicts_[0].dict_, result);
+  dictionary.range_dicts_.reset();
+  for (bool ordered : {true, false}) {
+    dictionary.ordered_ranges_ = ordered;
+    EXPECT_EQ(OB_ENTRY_NOT_EXIST, dictionary.find_first_char_range(ObString("a"), result));
+  }
 }

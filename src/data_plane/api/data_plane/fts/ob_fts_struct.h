@@ -51,7 +51,11 @@ private:
   ObObjMeta meta_;
 };
 
-typedef common::hash::ObHashMap<ObFTWord, int64_t> ObFTWordMap;
+// Owned by one document/TOKENIZE evaluation. Parsing and result conversion
+// finish synchronously before the owning stack frame releases the map.
+// The shared dictionary/stopword structures use their own synchronization.
+typedef common::hash::ObHashMap<ObFTWord, int64_t,
+    common::hash::NoPthreadDefendMode> ObFTWordMap;
 
 class ObAddWordFlag final
 {

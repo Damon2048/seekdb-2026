@@ -1,0 +1,370 @@
+{
+  "manifest": {
+    "source_head": "3f0f4cea97da90da3b167e954cd8a09bb73cdf68",
+    "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+    "config": {
+      "rows": 20000,
+      "batch": 500,
+      "rounds": 3000,
+      "query_rounds": 200,
+      "samples": 3,
+      "warmup": 30,
+      "skip_load": 0
+    },
+    "server_config": {
+      "cpu_count": 2,
+      "memory_budget": "2G",
+      "datafile_size": "128M",
+      "log_disk_size": "2G"
+    },
+    "assets": {
+      "fts_large_bench.sh": "596ea5d1c0038e666b78aa94bef22d2dfb87ffc9e84dbc7e2a1da1f746424462",
+      "fts_large_bench_baseline.json": "f4e97eddb2e49c982b967fc8047f7cf37177eebe53d648f6746d85aacda91f0c",
+      "fts_large_bench_gen.py": "b0c816dd8211ac0471f60b72a37a3fb5c62580357a5b6d7ac95f5a8c2e3f143d",
+      "fts_large_bench_score.py": "bea52eb1c68d05693bb3ac5b910ab0e2fa0e70e01582f40466898ee1e2e3ef55",
+      "fts_large_bench_setup.sql": "311826751df7f51ac45156fb4284aeca9bd9197370aceb88f4fb92832b458108"
+    }
+  },
+  "baseline_binary_version_marker": "b975d324b65a692f4bf9917bee099814d833077e",
+  "candidate_binary_version_marker": "32f6c86a6c43fd402a7d55c06f275873918f7cdd",
+  "provenance_note": "Version source files are generated and may be stale. The pre-existing saved binary is not a fresh build of HEAD; related FTS source trees at its marker and HEAD match, but other differences cannot be excluded. Local results compare these binaries, not an isolated proof of code-only benefit.",
+  "clock_control": {
+    "systemd-timesyncd": "temporarily stopped for stable ABBA, restored active",
+    "observed_jumps": []
+  },
+  "runs": {
+    "stable-before-1": {
+      "git_dirty": 1.0,
+      "rows": 20000.0,
+      "batch": 500.0,
+      "rounds": 3000.0,
+      "query_rounds": 200.0,
+      "samples": 3.0,
+      "warmup": 30.0,
+      "skip_load": 0.0,
+      "select1_avg_ms": 0.3677,
+      "select1_stdev_ms": 0.024,
+      "raw_load_sec": 0.446,
+      "raw_load_rows_per_sec": 44843.0,
+      "build_ik_all_sec": 8.944,
+      "build_ik_content_sec": 6.78,
+      "build_beng_en_sec": 3.879,
+      "build_total_sec": 19.624,
+      "tokenize_ik_avg_ms": 0.4582,
+      "tokenize_ik_median_ms": 0.4483,
+      "tokenize_ik_stdev_ms": 0.0167,
+      "tokenize_beng_avg_ms": 0.4133,
+      "tokenize_beng_median_ms": 0.4075,
+      "tokenize_beng_stdev_ms": 0.0157,
+      "query_cn_hits": 8001.0,
+      "query_cn_avg_ms": 2.582,
+      "query_cn_stdev_ms": 0.0412,
+      "query_beng_hits": 11000.0,
+      "query_beng_avg_ms": 3.5592,
+      "query_beng_stdev_ms": 0.0818,
+      "query_mixed_hits": 7332.0,
+      "query_mixed_avg_ms": 2.931,
+      "query_mixed_stdev_ms": 0.1381,
+      "query_limit_hits": 20.0,
+      "query_limit_avg_ms": 3.7774,
+      "query_limit_stdev_ms": 0.1613
+    },
+    "stable-after-1": {
+      "git_dirty": 1.0,
+      "rows": 20000.0,
+      "batch": 500.0,
+      "rounds": 3000.0,
+      "query_rounds": 200.0,
+      "samples": 3.0,
+      "warmup": 30.0,
+      "skip_load": 0.0,
+      "select1_avg_ms": 0.3663,
+      "select1_stdev_ms": 0.0155,
+      "raw_load_sec": 0.426,
+      "raw_load_rows_per_sec": 46948.4,
+      "build_ik_all_sec": 8.438,
+      "build_ik_content_sec": 5.759,
+      "build_beng_en_sec": 3.146,
+      "build_total_sec": 17.366,
+      "tokenize_ik_avg_ms": 0.4069,
+      "tokenize_ik_median_ms": 0.4217,
+      "tokenize_ik_stdev_ms": 0.0216,
+      "tokenize_beng_avg_ms": 0.3582,
+      "tokenize_beng_median_ms": 0.3364,
+      "tokenize_beng_stdev_ms": 0.0334,
+      "query_cn_hits": 8001.0,
+      "query_cn_avg_ms": 2.8376,
+      "query_cn_stdev_ms": 0.1497,
+      "query_beng_hits": 11000.0,
+      "query_beng_avg_ms": 3.4592,
+      "query_beng_stdev_ms": 0.0394,
+      "query_mixed_hits": 7332.0,
+      "query_mixed_avg_ms": 2.6932,
+      "query_mixed_stdev_ms": 0.0481,
+      "query_limit_hits": 20.0,
+      "query_limit_avg_ms": 3.0228,
+      "query_limit_stdev_ms": 0.0655
+    },
+    "stable-after-2": {
+      "git_dirty": 1.0,
+      "rows": 20000.0,
+      "batch": 500.0,
+      "rounds": 3000.0,
+      "query_rounds": 200.0,
+      "samples": 3.0,
+      "warmup": 30.0,
+      "skip_load": 0.0,
+      "select1_avg_ms": 0.3727,
+      "select1_stdev_ms": 0.0277,
+      "raw_load_sec": 0.373,
+      "raw_load_rows_per_sec": 53619.3,
+      "build_ik_all_sec": 8.176,
+      "build_ik_content_sec": 6.161,
+      "build_beng_en_sec": 3.553,
+      "build_total_sec": 17.912,
+      "tokenize_ik_avg_ms": 0.4414,
+      "tokenize_ik_median_ms": 0.4442,
+      "tokenize_ik_stdev_ms": 0.0126,
+      "tokenize_beng_avg_ms": 0.3738,
+      "tokenize_beng_median_ms": 0.3755,
+      "tokenize_beng_stdev_ms": 0.004,
+      "query_cn_hits": 8001.0,
+      "query_cn_avg_ms": 2.4087,
+      "query_cn_stdev_ms": 0.0342,
+      "query_beng_hits": 11000.0,
+      "query_beng_avg_ms": 3.344,
+      "query_beng_stdev_ms": 0.0577,
+      "query_mixed_hits": 7332.0,
+      "query_mixed_avg_ms": 2.6349,
+      "query_mixed_stdev_ms": 0.0105,
+      "query_limit_hits": 20.0,
+      "query_limit_avg_ms": 2.9578,
+      "query_limit_stdev_ms": 0.0336
+    },
+    "stable-before-2": {
+      "git_dirty": 1.0,
+      "rows": 20000.0,
+      "batch": 500.0,
+      "rounds": 3000.0,
+      "query_rounds": 200.0,
+      "samples": 3.0,
+      "warmup": 30.0,
+      "skip_load": 0.0,
+      "select1_avg_ms": 0.3679,
+      "select1_stdev_ms": 0.0304,
+      "raw_load_sec": 0.359,
+      "raw_load_rows_per_sec": 55710.3,
+      "build_ik_all_sec": 8.402,
+      "build_ik_content_sec": 6.16,
+      "build_beng_en_sec": 3.451,
+      "build_total_sec": 18.033,
+      "tokenize_ik_avg_ms": 0.4331,
+      "tokenize_ik_median_ms": 0.4382,
+      "tokenize_ik_stdev_ms": 0.0139,
+      "tokenize_beng_avg_ms": 0.3701,
+      "tokenize_beng_median_ms": 0.367,
+      "tokenize_beng_stdev_ms": 0.0108,
+      "query_cn_hits": 8001.0,
+      "query_cn_avg_ms": 2.4171,
+      "query_cn_stdev_ms": 0.0245,
+      "query_beng_hits": 11000.0,
+      "query_beng_avg_ms": 3.3149,
+      "query_beng_stdev_ms": 0.0538,
+      "query_mixed_hits": 7332.0,
+      "query_mixed_avg_ms": 2.5527,
+      "query_mixed_stdev_ms": 0.0503,
+      "query_limit_hits": 20.0,
+      "query_limit_avg_ms": 3.0278,
+      "query_limit_stdev_ms": 0.0342
+    }
+  },
+  "raw_reports": {
+    "stable-before-1": "========================================\nFTS Large Benchmark Report\n========================================\ntimestamp:              2026-11-09 08:43:24\nlabel:                  stable-before-1\ngit_head:               3f0f4cea9\ngit_dirty:              1\nrows:                   20000\nbatch:                  500\nrounds:                 3000\nquery_rounds:           200\nsamples:                3\nwarmup:                 30\nskip_load:              0\n----------------------------------------\nselect1_avg_ms:         0.3677\nselect1_stdev_ms:       0.0240\nraw_load_sec:           0.446\nraw_load_rows_per_sec:  44843.0\nbuild_ik_all_sec:       8.944\nbuild_ik_content_sec:   6.780\nbuild_beng_en_sec:      3.879\nbuild_total_sec:        19.624\n----------------------------------------\ntokenize_ik_avg_ms:     0.4582\ntokenize_ik_median_ms:  0.4483\ntokenize_ik_stdev_ms:   0.0167\ntokenize_beng_avg_ms:   0.4133\ntokenize_beng_median_ms:0.4075\ntokenize_beng_stdev_ms: 0.0157\n----------------------------------------\nquery_cn_hits:          8001\nquery_cn_avg_ms:        2.5820\nquery_cn_stdev_ms:      0.0412\nquery_beng_hits:        11000\nquery_beng_avg_ms:      3.5592\nquery_beng_stdev_ms:    0.0818\nquery_mixed_hits:       7332\nquery_mixed_avg_ms:     2.9310\nquery_mixed_stdev_ms:   0.1381\nquery_limit_hits:       20\nquery_limit_avg_ms:     3.7774\nquery_limit_stdev_ms:   0.1613\n========================================\n",
+    "stable-after-1": "========================================\nFTS Large Benchmark Report\n========================================\ntimestamp:              2026-11-09 08:44:03\nlabel:                  stable-after-1\ngit_head:               3f0f4cea9\ngit_dirty:              1\nrows:                   20000\nbatch:                  500\nrounds:                 3000\nquery_rounds:           200\nsamples:                3\nwarmup:                 30\nskip_load:              0\n----------------------------------------\nselect1_avg_ms:         0.3663\nselect1_stdev_ms:       0.0155\nraw_load_sec:           0.426\nraw_load_rows_per_sec:  46948.4\nbuild_ik_all_sec:       8.438\nbuild_ik_content_sec:   5.759\nbuild_beng_en_sec:      3.146\nbuild_total_sec:        17.366\n----------------------------------------\ntokenize_ik_avg_ms:     0.4069\ntokenize_ik_median_ms:  0.4217\ntokenize_ik_stdev_ms:   0.0216\ntokenize_beng_avg_ms:   0.3582\ntokenize_beng_median_ms:0.3364\ntokenize_beng_stdev_ms: 0.0334\n----------------------------------------\nquery_cn_hits:          8001\nquery_cn_avg_ms:        2.8376\nquery_cn_stdev_ms:      0.1497\nquery_beng_hits:        11000\nquery_beng_avg_ms:      3.4592\nquery_beng_stdev_ms:    0.0394\nquery_mixed_hits:       7332\nquery_mixed_avg_ms:     2.6932\nquery_mixed_stdev_ms:   0.0481\nquery_limit_hits:       20\nquery_limit_avg_ms:     3.0228\nquery_limit_stdev_ms:   0.0655\n========================================\n",
+    "stable-after-2": "========================================\nFTS Large Benchmark Report\n========================================\ntimestamp:              2026-11-09 08:44:40\nlabel:                  stable-after-2\ngit_head:               3f0f4cea9\ngit_dirty:              1\nrows:                   20000\nbatch:                  500\nrounds:                 3000\nquery_rounds:           200\nsamples:                3\nwarmup:                 30\nskip_load:              0\n----------------------------------------\nselect1_avg_ms:         0.3727\nselect1_stdev_ms:       0.0277\nraw_load_sec:           0.373\nraw_load_rows_per_sec:  53619.3\nbuild_ik_all_sec:       8.176\nbuild_ik_content_sec:   6.161\nbuild_beng_en_sec:      3.553\nbuild_total_sec:        17.912\n----------------------------------------\ntokenize_ik_avg_ms:     0.4414\ntokenize_ik_median_ms:  0.4442\ntokenize_ik_stdev_ms:   0.0126\ntokenize_beng_avg_ms:   0.3738\ntokenize_beng_median_ms:0.3755\ntokenize_beng_stdev_ms: 0.0040\n----------------------------------------\nquery_cn_hits:          8001\nquery_cn_avg_ms:        2.4087\nquery_cn_stdev_ms:      0.0342\nquery_beng_hits:        11000\nquery_beng_avg_ms:      3.3440\nquery_beng_stdev_ms:    0.0577\nquery_mixed_hits:       7332\nquery_mixed_avg_ms:     2.6349\nquery_mixed_stdev_ms:   0.0105\nquery_limit_hits:       20\nquery_limit_avg_ms:     2.9578\nquery_limit_stdev_ms:   0.0336\n========================================\n",
+    "stable-before-2": "========================================\nFTS Large Benchmark Report\n========================================\ntimestamp:              2026-11-09 08:45:20\nlabel:                  stable-before-2\ngit_head:               3f0f4cea9\ngit_dirty:              1\nrows:                   20000\nbatch:                  500\nrounds:                 3000\nquery_rounds:           200\nsamples:                3\nwarmup:                 30\nskip_load:              0\n----------------------------------------\nselect1_avg_ms:         0.3679\nselect1_stdev_ms:       0.0304\nraw_load_sec:           0.359\nraw_load_rows_per_sec:  55710.3\nbuild_ik_all_sec:       8.402\nbuild_ik_content_sec:   6.160\nbuild_beng_en_sec:      3.451\nbuild_total_sec:        18.033\n----------------------------------------\ntokenize_ik_avg_ms:     0.4331\ntokenize_ik_median_ms:  0.4382\ntokenize_ik_stdev_ms:   0.0139\ntokenize_beng_avg_ms:   0.3701\ntokenize_beng_median_ms:0.3670\ntokenize_beng_stdev_ms: 0.0108\n----------------------------------------\nquery_cn_hits:          8001\nquery_cn_avg_ms:        2.4171\nquery_cn_stdev_ms:      0.0245\nquery_beng_hits:        11000\nquery_beng_avg_ms:      3.3149\nquery_beng_stdev_ms:    0.0538\nquery_mixed_hits:       7332\nquery_mixed_avg_ms:     2.5527\nquery_mixed_stdev_ms:   0.0503\nquery_limit_hits:       20\nquery_limit_avg_ms:     3.0278\nquery_limit_stdev_ms:   0.0342\n========================================\n"
+  },
+  "before_mean": {
+    "git_dirty": 1.0,
+    "rows": 20000.0,
+    "batch": 500.0,
+    "rounds": 3000.0,
+    "query_rounds": 200.0,
+    "samples": 3.0,
+    "warmup": 30.0,
+    "skip_load": 0.0,
+    "select1_avg_ms": 0.3678,
+    "select1_stdev_ms": 0.027200000000000002,
+    "raw_load_sec": 0.40249999999999997,
+    "raw_load_rows_per_sec": 50276.65,
+    "build_ik_all_sec": 8.673,
+    "build_ik_content_sec": 6.470000000000001,
+    "build_beng_en_sec": 3.665,
+    "build_total_sec": 18.8285,
+    "tokenize_ik_avg_ms": 0.44565,
+    "tokenize_ik_median_ms": 0.44325,
+    "tokenize_ik_stdev_ms": 0.0153,
+    "tokenize_beng_avg_ms": 0.3917,
+    "tokenize_beng_median_ms": 0.38725,
+    "tokenize_beng_stdev_ms": 0.01325,
+    "query_cn_hits": 8001.0,
+    "query_cn_avg_ms": 2.49955,
+    "query_cn_stdev_ms": 0.032850000000000004,
+    "query_beng_hits": 11000.0,
+    "query_beng_avg_ms": 3.43705,
+    "query_beng_stdev_ms": 0.0678,
+    "query_mixed_hits": 7332.0,
+    "query_mixed_avg_ms": 2.7418500000000003,
+    "query_mixed_stdev_ms": 0.0942,
+    "query_limit_hits": 20.0,
+    "query_limit_avg_ms": 3.4026,
+    "query_limit_stdev_ms": 0.09775
+  },
+  "after_mean": {
+    "git_dirty": 1.0,
+    "rows": 20000.0,
+    "batch": 500.0,
+    "rounds": 3000.0,
+    "query_rounds": 200.0,
+    "samples": 3.0,
+    "warmup": 30.0,
+    "skip_load": 0.0,
+    "select1_avg_ms": 0.3695,
+    "select1_stdev_ms": 0.0216,
+    "raw_load_sec": 0.39949999999999997,
+    "raw_load_rows_per_sec": 50283.850000000006,
+    "build_ik_all_sec": 8.307,
+    "build_ik_content_sec": 5.96,
+    "build_beng_en_sec": 3.3495,
+    "build_total_sec": 17.639,
+    "tokenize_ik_avg_ms": 0.42415,
+    "tokenize_ik_median_ms": 0.43295,
+    "tokenize_ik_stdev_ms": 0.0171,
+    "tokenize_beng_avg_ms": 0.366,
+    "tokenize_beng_median_ms": 0.35595,
+    "tokenize_beng_stdev_ms": 0.0187,
+    "query_cn_hits": 8001.0,
+    "query_cn_avg_ms": 2.62315,
+    "query_cn_stdev_ms": 0.09195,
+    "query_beng_hits": 11000.0,
+    "query_beng_avg_ms": 3.4016,
+    "query_beng_stdev_ms": 0.048549999999999996,
+    "query_mixed_hits": 7332.0,
+    "query_mixed_avg_ms": 2.66405,
+    "query_mixed_stdev_ms": 0.0293,
+    "query_limit_hits": 20.0,
+    "query_limit_avg_ms": 2.9903000000000004,
+    "query_limit_stdev_ms": 0.04955
+  },
+  "local_comparison": {
+    "score": 10.237830956203325,
+    "mean_improvement": 0.05118915478101663,
+    "full_score_improvement": 0.5,
+    "categories": {
+      "build": {
+        "improvement": 0.06903662082681544,
+        "metrics": [
+          {
+            "metric": "build_ik_all_sec",
+            "baseline": 8.673,
+            "current": 8.307,
+            "improvement": 0.0421999308197855
+          },
+          {
+            "metric": "build_ik_content_sec",
+            "baseline": 6.470000000000001,
+            "current": 5.96,
+            "improvement": 0.07882534775888726
+          },
+          {
+            "metric": "build_beng_en_sec",
+            "baseline": 3.665,
+            "current": 3.3495,
+            "improvement": 0.08608458390177356
+          }
+        ]
+      },
+      "tokenize": {
+        "improvement": 0.05692778755038239,
+        "metrics": [
+          {
+            "metric": "tokenize_ik_avg_ms",
+            "baseline": 0.44565,
+            "current": 0.42415,
+            "improvement": 0.048244137776281754
+          },
+          {
+            "metric": "tokenize_beng_avg_ms",
+            "baseline": 0.3917,
+            "current": 0.366,
+            "improvement": 0.06561143732448303
+          }
+        ]
+      },
+      "query": {
+        "improvement": 0.027603055965852042,
+        "metrics": [
+          {
+            "metric": "query_cn_avg_ms",
+            "baseline": 2.49955,
+            "current": 2.62315,
+            "improvement": -0.049448900802144265
+          },
+          {
+            "metric": "query_beng_avg_ms",
+            "baseline": 3.43705,
+            "current": 3.4016,
+            "improvement": 0.010314077479233639
+          },
+          {
+            "metric": "query_mixed_avg_ms",
+            "baseline": 2.7418500000000003,
+            "current": 2.66405,
+            "improvement": 0.02837500227948294
+          },
+          {
+            "metric": "query_limit_avg_ms",
+            "baseline": 3.4026,
+            "current": 2.9903000000000004,
+            "improvement": 0.12117204490683585
+          }
+        ]
+      }
+    }
+  },
+  "fixed_ci_baseline_scores": {
+    "stable-before-1": 100.0,
+    "stable-after-1": 100.0,
+    "stable-after-2": 100.0,
+    "stable-before-2": 100.0
+  },
+  "excluded_runs": {
+    "before": {
+      "reason": "Not used: unmonitored or affected by observed repeated realtime steps; preserved for audit.",
+      "raw_report": "========================================\nFTS Large Benchmark Report\n========================================\ntimestamp:              2026-11-08 23:19:07\nlabel:                  q3-v2-before\ngit_head:               3f0f4cea9\ngit_dirty:              1\nrows:                   20000\nbatch:                  500\nrounds:                 3000\nquery_rounds:           200\nsamples:                3\nwarmup:                 30\nskip_load:              0\n----------------------------------------\nselect1_avg_ms:         0.3724\nselect1_stdev_ms:       0.0148\nraw_load_sec:           0.487\nraw_load_rows_per_sec:  41067.8\nbuild_ik_all_sec:       8.452\nbuild_ik_content_sec:   6.886\nbuild_beng_en_sec:      4.082\nbuild_total_sec:        19.447\n----------------------------------------\ntokenize_ik_avg_ms:     0.5428\ntokenize_ik_median_ms:  0.5466\ntokenize_ik_stdev_ms:   0.0114\ntokenize_beng_avg_ms:   0.4573\ntokenize_beng_median_ms:0.4469\ntokenize_beng_stdev_ms: 0.0235\n----------------------------------------\nquery_cn_hits:          8001\nquery_cn_avg_ms:        2.6627\nquery_cn_stdev_ms:      0.0731\nquery_beng_hits:        11000\nquery_beng_avg_ms:      1.0464\nquery_beng_stdev_ms:    3.5182\nquery_mixed_hits:       7332\nquery_mixed_avg_ms:     2.7904\nquery_mixed_stdev_ms:   0.0176\nquery_limit_hits:       20\nquery_limit_avg_ms:     3.2464\nquery_limit_stdev_ms:   0.0841\n========================================\n"
+    },
+    "after-1": {
+      "reason": "Not used: unmonitored or affected by observed repeated realtime steps; preserved for audit.",
+      "raw_report": "========================================\nFTS Large Benchmark Report\n========================================\ntimestamp:              2026-11-09 08:40:52\nlabel:                  after-1\ngit_head:               3f0f4cea9\ngit_dirty:              1\nrows:                   20000\nbatch:                  500\nrounds:                 3000\nquery_rounds:           200\nsamples:                3\nwarmup:                 30\nskip_load:              0\n----------------------------------------\nselect1_avg_ms:         0.1938\nselect1_stdev_ms:       0.2004\nraw_load_sec:           0.365\nraw_load_rows_per_sec:  54794.5\nbuild_ik_all_sec:       7.695\nbuild_ik_content_sec:   6.020\nbuild_beng_en_sec:      3.367\nbuild_total_sec:        17.104\n----------------------------------------\ntokenize_ik_avg_ms:     0.4305\ntokenize_ik_median_ms:  0.4300\ntokenize_ik_stdev_ms:   0.0055\ntokenize_beng_avg_ms:   0.3822\ntokenize_beng_median_ms:0.3787\ntokenize_beng_stdev_ms: 0.0056\n----------------------------------------\nquery_cn_hits:          8001\nquery_cn_avg_ms:        2.4398\nquery_cn_stdev_ms:      0.0223\nquery_beng_hits:        11000\nquery_beng_avg_ms:      3.4401\nquery_beng_stdev_ms:    0.0543\nquery_mixed_hits:       7332\nquery_mixed_avg_ms:     2.6923\nquery_mixed_stdev_ms:   0.1397\nquery_limit_hits:       20\nquery_limit_avg_ms:     0.6573\nquery_limit_stdev_ms:   3.2269\n========================================\n"
+    },
+    "after-2": {
+      "reason": "Not used: unmonitored or affected by observed repeated realtime steps; preserved for audit.",
+      "raw_report": "========================================\nFTS Large Benchmark Report\n========================================\ntimestamp:              2026-11-09 08:41:27\nlabel:                  after-2\ngit_head:               3f0f4cea9\ngit_dirty:              1\nrows:                   20000\nbatch:                  500\nrounds:                 3000\nquery_rounds:           200\nsamples:                3\nwarmup:                 30\nskip_load:              0\n----------------------------------------\nselect1_avg_ms:         0.3419\nselect1_stdev_ms:       0.0088\nraw_load_sec:           0.362\nraw_load_rows_per_sec:  55248.6\nbuild_ik_all_sec:       7.787\nbuild_ik_content_sec:   6.084\nbuild_beng_en_sec:      3.455\nbuild_total_sec:        17.347\n----------------------------------------\ntokenize_ik_avg_ms:     0.4249\ntokenize_ik_median_ms:  0.4178\ntokenize_ik_stdev_ms:   0.0110\ntokenize_beng_avg_ms:   0.3733\ntokenize_beng_median_ms:0.3747\ntokenize_beng_stdev_ms: 0.0078\n----------------------------------------\nquery_cn_hits:          8001\nquery_cn_avg_ms:        2.4250\nquery_cn_stdev_ms:      0.0336\nquery_beng_hits:        11000\nquery_beng_avg_ms:      1.0159\nquery_beng_stdev_ms:    3.2839\nquery_mixed_hits:       7332\nquery_mixed_avg_ms:     2.6776\nquery_mixed_stdev_ms:   0.0475\nquery_limit_hits:       20\nquery_limit_avg_ms:     2.9542\nquery_limit_stdev_ms:   0.0502\n========================================\n"
+    },
+    "before-2": {
+      "reason": "Not used: unmonitored or affected by observed repeated realtime steps; preserved for audit.",
+      "raw_report": "========================================\nFTS Large Benchmark Report\n========================================\ntimestamp:              2026-11-09 08:42:06\nlabel:                  before-2\ngit_head:               3f0f4cea9\ngit_dirty:              1\nrows:                   20000\nbatch:                  500\nrounds:                 3000\nquery_rounds:           200\nsamples:                3\nwarmup:                 30\nskip_load:              0\n----------------------------------------\nselect1_avg_ms:         0.3366\nselect1_stdev_ms:       0.0144\nraw_load_sec:           0.355\nraw_load_rows_per_sec:  56338.0\nbuild_ik_all_sec:       8.143\nbuild_ik_content_sec:   6.199\nbuild_beng_en_sec:      3.457\nbuild_total_sec:        17.825\n----------------------------------------\ntokenize_ik_avg_ms:     0.2731\ntokenize_ik_median_ms:  0.4159\ntokenize_ik_stdev_ms:   0.2078\ntokenize_beng_avg_ms:   0.3931\ntokenize_beng_median_ms:0.3937\ntokenize_beng_stdev_ms: 0.0049\n----------------------------------------\nquery_cn_hits:          8001\nquery_cn_avg_ms:        2.4833\nquery_cn_stdev_ms:      0.0416\nquery_beng_hits:        11000\nquery_beng_avg_ms:      3.5624\nquery_beng_stdev_ms:    0.0340\nquery_mixed_hits:       7332\nquery_mixed_avg_ms:     2.6599\nquery_mixed_stdev_ms:   0.0484\nquery_limit_hits:       20\nquery_limit_avg_ms:     2.9765\nquery_limit_stdev_ms:   0.0373\n========================================\n"
+    }
+  },
+  "clock_diagnostic": "clock jump seconds: -1.3820244691696644\nclock jump seconds: -1.3766218709642999\nclock jump seconds: -1.4576872624229509\nclock jump seconds: -1.3331529250353924\nclock monitoring complete\n",
+  "correctness": {
+    "storage_tests_passed": 8,
+    "mysqltest_suites": [
+      "fts_hot_paths",
+      "tokenize_function",
+      "cn_word"
+    ],
+    "differential_rows": 9333,
+    "result_sha256": "3a8b78830ece37f22b42e901d3e09c1eee490cce473fd9b0cb77643830d61b2b"
+  }
+}

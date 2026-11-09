@@ -380,22 +380,35 @@ int ObFTRangeDict::match_with_hit(const ObString &single_word,
 
 int ObFTRangeDict::find_first_char_range(const ObString &single_word, ObIFTDict *&dict) const
 {
-  int ret = OB_SUCCESS;
-  bool found = false;
-  for (int i = 0; OB_SUCC(ret) && !found && i < range_dicts_.size(); ++i) {
-    // Each bound and lookup key is one UTF-8 character. Binary byte order
-    // equals UTF8MB4_BIN order here, without repeated charset dispatch.
-    if (range_dicts_[i].start_.get_word().compare(single_word) <= 0
-        && range_dicts_[i].end_.get_word().compare(single_word) >= 0) {
-      dict = range_dicts_[i].dict_;
-      found = true;
+  if (!ordered_ranges_) {
+    // Preserve first-match behavior for an unordered or overlapping cache.
+    for (int64_t i = 0; i < range_dicts_.size(); ++i) {
+      if (range_dicts_[i].start_.get_word().compare(single_word) <= 0
+          && range_dicts_[i].end_.get_word().compare(single_word) >= 0) {
+        dict = range_dicts_[i].dict_;
+        return OB_SUCCESS;
+      }
+    }
+    return OB_ENTRY_NOT_EXIST;
+  }
+  // Ranges are emitted in dictionary order and never split a first character.
+  // Find the last range starting at or before the key, then check its end:
+  // gaps must remain misses rather than selecting the next dictionary.
+  int64_t low = 0;
+  int64_t high = range_dicts_.size();
+  while (low < high) {
+    const int64_t middle = low + (high - low) / 2;
+    if (range_dicts_[middle].start_.get_word().compare(single_word) <= 0) {
+      low = middle + 1;
+    } else {
+      high = middle;
     }
   }
-  if (!found) {
-    // not found, dis match
-    ret = OB_ENTRY_NOT_EXIST;
+  if (low > 0 && range_dicts_[low - 1].end_.get_word().compare(single_word) >= 0) {
+    dict = range_dicts_[low - 1].dict_;
+    return OB_SUCCESS;
   }
-  return ret;
+  return OB_ENTRY_NOT_EXIST;
 }
 
 int ObFTRangeDict::build_dict_from_cache(const ObFTCacheRangeContainer &range_container)
@@ -414,6 +427,12 @@ int ObFTRangeDict::build_dict_from_cache(const ObFTCacheRangeContainer &range_co
       range.start_ = dat->start_word_;
       range.end_ = dat->end_word_;
       range.dict_ = dict;
+      if (range.start_.get_word().compare(range.end_.get_word()) > 0
+          || (range_dicts_.size() > 0
+              && range_dicts_.at(range_dicts_.size() - 1).end_.get_word().compare(
+                  range.start_.get_word()) >= 0)) {
+        ordered_ranges_ = false;
+      }
       if (OB_FAIL(range_dicts_.push_back(range))) {
       }
     }

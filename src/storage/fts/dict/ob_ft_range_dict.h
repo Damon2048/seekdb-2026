@@ -39,7 +39,7 @@ public:
                 ObFTCacheRangeContainer *range_container,
                 const ObFTDictDesc &desc)
       : is_inited_(false), desc_(desc), range_alloc_(lib::ObMemAttr("Range Dict")),
-        range_dicts_(&range_alloc_), range_container_(range_container)
+        range_dicts_(&range_alloc_), range_container_(range_container), ordered_ranges_(true)
   {
   }
   ~ObFTRangeDict() override{};
@@ -94,6 +94,7 @@ private:
       range_dicts_[i].dict_->~ObIFTDict(); // destroy dict
     }
     range_dicts_.reset();
+    ordered_ranges_ = true;
     range_alloc_.reset();
   }
 
@@ -108,6 +109,8 @@ private:
   ObFTCacheRangeContainer *range_container_; // only used to read cache
 
 private:
+  bool ordered_ranges_; // checked once when cache ranges are installed
+
   DISALLOW_COPY_AND_ASSIGN(ObFTRangeDict);
 };
 
