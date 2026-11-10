@@ -1,0 +1,74 @@
+DROP DATABASE IF EXISTS q3_fts_v3_regression;
+CREATE DATABASE q3_fts_v3_regression;
+USE q3_fts_v3_regression;
+SET NAMES utf8mb4;
+SELECT BINARY TOKENIZE('中华人民共和国 １２３个 Café CAFE', 'ik') =
+BINARY TOKENIZE('中华人民共和国 １２３个 Café CAFE', 'ik',
+'[{"additional_args":[{"ik_mode":"smart"}]}]') AS same_ik;
+same_ik
+1
+SELECT BINARY TOKENIZE('Café CAFE The DATABASE database', 'beng') =
+BINARY TOKENIZE('Café CAFE The DATABASE database', 'beng', '[]') AS same_beng;
+same_beng
+1
+SELECT BINARY TOKENIZE('abc café 中文数据库', 'ngram') =
+BINARY TOKENIZE('abc café 中文数据库', 'ngram', '[]') AS same_ngram;
+same_ngram
+1
+SELECT BINARY TOKENIZE('abc café 中文数据库', 'space') =
+BINARY TOKENIZE('abc café 中文数据库', 'space', '[]') AS same_space;
+same_space
+1
+CREATE TABLE docs (id INT PRIMARY KEY, body TEXT) CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+INSERT INTO docs VALUES (1, 'database search search'),
+(2, 'database research'),
+(3, 'search index'),
+(4, NULL),
+(5, 'the a an');
+CREATE FULLTEXT INDEX idx_body ON docs(body) WITH PARSER beng;
+SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST('database search');
+COUNT(*)
+3
+SELECT id, ROUND(MATCH(body) AGAINST('database search'), 12) AS score
+FROM docs WHERE MATCH(body) AGAINST('database search') ORDER BY score DESC, id;
+id	score
+1	1.047551175106
+2	0.500161432815
+3	0.500161432815
+SELECT id FROM docs WHERE MATCH(body) AGAINST('database search') > 0.5 ORDER BY id;
+id
+1
+2
+3
+SELECT id FROM docs WHERE MATCH(body) AGAINST('+database -research' IN BOOLEAN MODE) ORDER BY id;
+id
+1
+SELECT id, ROUND(MATCH(body) AGAINST('database search'), 12) AS score
+FROM docs WHERE MATCH(body) AGAINST('database search') ORDER BY score DESC, id LIMIT 2;
+id	score
+1	1.047551175106
+2	0.500161432815
+PREPARE search_docs FROM 'SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST(?)';
+SET @text = 'database search';
+EXECUTE search_docs USING @text;
+COUNT(*)
+3
+SET @text = 'missing word';
+EXECUTE search_docs USING @text;
+COUNT(*)
+0
+UPDATE docs SET body = 'database search' WHERE id = 4;
+DELETE FROM docs WHERE id = 1;
+SET @text = 'database search';
+EXECUTE search_docs USING @text;
+COUNT(*)
+3
+DEALLOCATE PREPARE search_docs;
+SELECT id, ROUND(MATCH(body) AGAINST('database search'), 12) AS score
+FROM docs WHERE MATCH(body) AGAINST('database search') ORDER BY score DESC, id;
+id	score
+4	1.000322865631
+2	0.500161432815
+3	0.500161432815
+DROP DATABASE q3_fts_v3_regression;
+USE test;

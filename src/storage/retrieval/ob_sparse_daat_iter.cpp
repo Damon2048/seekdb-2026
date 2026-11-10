@@ -365,11 +365,18 @@ int ObSRDaaTIterImpl::filter_on_demand(const int64_t count, const double relevan
       relevance_proj_datum.set_double(relevance);
       relevance_proj_expr->get_evaluated_flags(*eval_ctx).set(count);
       relevance_proj_expr->set_evaluated_projected(*eval_ctx);
-      ObDatum *filter_res = nullptr;
       filter_expr->clear_evaluated_flag(*eval_ctx);
-      if (OB_FAIL(filter_expr->eval(*eval_ctx, filter_res))) {
+      if (filter_expr->type_ == T_OP_BOOL && filter_expr->arg_cnt_ == 1
+          && filter_expr->args_[0] == relevance_proj_expr
+          && relevance_proj_expr->datum_meta_.type_ == ObDoubleType) {
+        // Match the double-to-BOOL evaluator on the non-NULL score written above.
+        need_project = relevance != 0.0;
       } else {
-        need_project = !(filter_res->is_null() || 0 == filter_res->get_int());
+        ObDatum *filter_res = nullptr;
+        if (OB_FAIL(filter_expr->eval(*eval_ctx, filter_res))) {
+        } else {
+          need_project = !(filter_res->is_null() || 0 == filter_res->get_int());
+        }
       }
     }
   } else if (OB_UNLIKELY(0 != count)) {

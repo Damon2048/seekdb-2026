@@ -17,107 +17,34 @@
 #ifndef _OCEANBASE_STORAGE_FTS_DICT_OB_FT_DICT_HUB_H_
 #define _OCEANBASE_STORAGE_FTS_DICT_OB_FT_DICT_HUB_H_
 
-#include "lib/charset/ob_charset.h"
-#include "lib/lock/ob_bucket_lock.h"
-#include "storage/fts/dict/ob_ft_dict_def.h"
+#include <atomic>
+#include <mutex>
 
 namespace oceanbase
 {
+namespace common
+{
+class ObIAllocator;
+}
 namespace storage
 {
-// typedef uint64_t ObFTTableID;
-// typedef ObFTTableID ObFTDictTableID;
+class ObIFTDict;
 
-class ObFTDictInfo
-{
-public:
-  ObFTDictInfo()
-      : name_(""),
-        type_(ObFTDictType::DICT_TYPE_INVALID),
-        charset_(CHARSET_INVALID),
-        version_(0),
-        range_count_(0)
-  {
-  }
-
-public:
-  char name_[2048]; // for now
-  ObFTDictType type_;
-  ObCharsetType charset_;
-  int64_t version_; // in memory
-  int32_t range_count_;
-};
-
-struct ObFTDictInfoKey
-{
-public:
-  ObFTDictInfoKey()
-      : type_(static_cast<uint64_t>(ObFTDictType::DICT_TYPE_INVALID))
-  {
-  } // default constructor
-  ObFTDictInfoKey(const uint64_t type)
-      : type_(type)
-  {
-  }
-  int hash(uint64_t &hash_value) const
-  {
-    int ret = OB_SUCCESS;
-    hash_value = hash();
-    return ret;
-  }
-
-  uint64_t hash() const
-  {
-    uint64_t hash = 0;
-    hash = common::murmurhash(&type_, sizeof(int64_t), hash);
-    return hash;
-  }
-
-  bool operator==(const ObFTDictInfoKey &other) const
-  {
-    return type_ == other.type_;
-  }
-
-  int compare(const ObFTDictInfoKey &other) const
-  {
-    int ret = 0;
-    if (0 == ret) {
-      ret = type_ - other.type_;
-    }
-    return ret;
-  }
-
-private:
-  uint64_t type_;
-  // name
-};
-
-class ObFTCacheRangeContainer;
 class ObFTDictHub
 {
 public:
-  ObFTDictHub() : is_inited_(false), dict_map_(), rw_dict_lock_() {}
-  ~ObFTDictHub() {}
+  explicit ObFTDictHub(common::ObIAllocator &allocator)
+      : allocator_(allocator), ik_dicts_(nullptr) {}
+  ~ObFTDictHub();
 
-  int init();
-
-  int destroy();
-
-  int build_cache(const ObFTDictDesc &desc, ObFTCacheRangeContainer &container);
-
-  int load_cache(const ObFTDictDesc &desc, ObFTCacheRangeContainer &container);
+  int get_ik_dicts(const ObIFTDict *&main, const ObIFTDict *&quantifier);
 
 private:
-  int get_dict_info(const ObFTDictInfoKey &key, ObFTDictInfo &info);
+  struct IKDictionarySet;
 
-  int put_dict_info(const ObFTDictInfoKey &key, const ObFTDictInfo &info);
-
-
-private:
-  bool is_inited_;
-  // holds info of dict
-  hash::ObHashMap<ObFTDictInfoKey, ObFTDictInfo> dict_map_;
-  ObBucketLock rw_dict_lock_;
+  common::ObIAllocator &allocator_;
+  std::mutex ik_init_lock_;
+  std::atomic<IKDictionarySet *> ik_dicts_;
 };
 
 } //  namespace storage

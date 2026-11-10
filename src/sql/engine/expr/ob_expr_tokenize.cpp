@@ -212,8 +212,19 @@ int ObExprTokenize::parse_param(const ObExpr &expr,
   } else if (OB_FAIL(parse_fulltext(expr, ctx, param))) {
   } else if (OB_FAIL(parse_parser_name(expr, ctx, param))) {
   } else if (OB_FAIL(parse_parser_properties(expr, ctx, temp_allocator, param))) {
-  } else if (OB_FAIL(param.reform_parser_properties(param.properties_))) {
-  } else if (OB_FAIL(param.try_load_dictionary_for_ik())) {
+  } else if (expr.arg_cnt_ == 3 && OB_FAIL(param.reform_parser_properties(param.properties_))) {
+  } else {
+    if (expr.arg_cnt_ < 3) {
+      // The helper supplies built-in defaults for an empty property string.
+      // IK's helper requires its mode explicitly.
+      storage::ObFTParser parser;
+      if (OB_FAIL(parser.parse_from_str(param.parser_name_.ptr(), param.parser_name_.length()))) {
+      } else if (parser.is_ik()) {
+        param.properties_ = ObString::make_string("{\"ik_mode\":\"smart\"}");
+      }
+    }
+    if (FAILEDx(param.try_load_dictionary_for_ik())) {
+    }
   }
   return ret;
 }

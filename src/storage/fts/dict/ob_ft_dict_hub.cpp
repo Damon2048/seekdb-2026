@@ -18,123 +18,74 @@
 
 #include "storage/fts/dict/ob_ft_dict_hub.h"
 
-#include "lib/ob_errno.h"
-#include "lib/oblog/ob_log_module.h"
-#include "lib/utility/ob_macro_utils.h"
-#include "storage/fts/dict/ob_ft_cache_container.h"
-#include "storage/fts/dict/ob_ft_dict_def.h"
 #include "storage/fts/dict/ob_ft_range_dict.h"
+
 namespace oceanbase
 {
 namespace storage
 {
-int ObFTDictHub::init()
+struct ObFTDictHub::IKDictionarySet
 {
-  static constexpr int K_MAX_DICT_BUCKET = 128; // for now, only built-in dicts.
-  int ret = OB_SUCCESS;
-  if (OB_FAIL(dict_map_.create(K_MAX_DICT_BUCKET, "dict_map"))) {
-  } else if (OB_FAIL(rw_dict_lock_.init(K_MAX_DICT_BUCKET))) {
-  } else {
-    is_inited_ = true;
+  explicit IKDictionarySet(common::ObIAllocator &allocator)
+      : main_cache_(allocator),
+        quantifier_cache_(allocator),
+        main_desc_("main_dict", ObFTDictType::DICT_IK_MAIN,
+                   common::CHARSET_UTF8MB4, common::CS_TYPE_UTF8MB4_BIN),
+        quantifier_desc_("quan_dict", ObFTDictType::DICT_IK_QUAN,
+                         common::CHARSET_UTF8MB4, common::CS_TYPE_UTF8MB4_BIN),
+        main_(allocator, &main_cache_, main_desc_),
+        quantifier_(allocator, &quantifier_cache_, quantifier_desc_)
+  {}
+
+  int init()
+  {
+    int ret = OB_SUCCESS;
+    if (OB_FAIL(ObFTRangeDict::build_cache_from_ik_dict(main_desc_, main_cache_))) {
+    } else if (OB_FAIL(ObFTRangeDict::build_cache_from_ik_dict(quantifier_desc_, quantifier_cache_))) {
+    } else if (OB_FAIL(main_.init())) {
+    } else if (OB_FAIL(quantifier_.init())) {
+    }
+    return ret;
   }
-  return ret;
+
+  // The dictionary views borrow trie data pinned by these cache handles.
+  ObFTCacheRangeContainer main_cache_;
+  ObFTCacheRangeContainer quantifier_cache_;
+  ObFTDictDesc main_desc_;
+  ObFTDictDesc quantifier_desc_;
+  ObFTRangeDict main_;
+  ObFTRangeDict quantifier_;
 };
 
-int ObFTDictHub::destroy()
+ObFTDictHub::~ObFTDictHub()
 {
-  int ret = OB_SUCCESS;
-  is_inited_ = false;
-  return ret;
+  IKDictionarySet *dicts = ik_dicts_.load(std::memory_order_relaxed);
+  OB_DELETEx(IKDictionarySet, &allocator_, dicts);
 }
-int ObFTDictHub::build_cache(const ObFTDictDesc &desc, ObFTCacheRangeContainer &container)
+
+int ObFTDictHub::get_ik_dicts(const ObIFTDict *&main, const ObIFTDict *&quantifier)
 {
   int ret = OB_SUCCESS;
-  ObFTDictInfoKey key(static_cast<uint64_t>(desc.type_));
-  ObFTDictInfo info;
-  container.reset();
-
-  if (!is_inited_) {
-    ret = OB_NOT_INIT;
-  } else {
-    ObBucketHashWLockGuard guard(rw_dict_lock_, key.hash());
-
-    // try if valid with no recursive lock
-    if (OB_FAIL(get_dict_info(key, info))) {
-      if (OB_HASH_NOT_EXIST == ret) {
-        // dict not exist, make new one, by caller
-        ret = OB_ENTRY_NOT_EXIST;
-      } else {
-      }
-    } else if (OB_FAIL(ObFTRangeDict::try_load_cache(desc, info.range_count_, container))) {
-      if (OB_ENTRY_NOT_EXIST == ret) {
-      } else {
-      }
+  IKDictionarySet *dicts = ik_dicts_.load(std::memory_order_acquire);
+  if (OB_ISNULL(dicts)) {
+    std::lock_guard<std::mutex> lock(ik_init_lock_);
+    dicts = ik_dicts_.load(std::memory_order_relaxed);
+    if (OB_NOT_NULL(dicts)) {
+      // Another caller finished initialization.
+    } else if (OB_ISNULL(dicts = OB_NEWx(IKDictionarySet, &allocator_, allocator_))) {
+      ret = OB_ALLOCATE_MEMORY_FAILED;
+    } else if (OB_FAIL(dicts->init())) {
+      OB_DELETEx(IKDictionarySet, &allocator_, dicts);
+    } else {
+      ik_dicts_.store(dicts, std::memory_order_release);
     }
-
-    if (OB_FAIL(ret)) {
-      if (OB_ENTRY_NOT_EXIST == ret) {
-        if (OB_FAIL(ObFTRangeDict::build_cache_from_ik_dict(desc, container))) {
-        } else if (FALSE_IT(info.range_count_ = container.get_handles().size())) {
-        } else if (OB_FAIL(put_dict_info(key, info))) {
-        }
-      }
-    }
+  }
+  if (OB_SUCC(ret)) {
+    main = &dicts->main_;
+    quantifier = &dicts->quantifier_;
   }
   return ret;
 }
 
-int ObFTDictHub::load_cache(const ObFTDictDesc &desc, ObFTCacheRangeContainer &container)
-{
-  int ret = OB_SUCCESS;
-  ObFTDictInfo info;
-  container.reset();
-  ObFTDictInfoKey key(static_cast<uint64_t>(desc.type_));
-  if (!is_inited_) {
-    ret = OB_NOT_INIT;
-  } else {
-    {
-      ObBucketHashRLockGuard guard(rw_dict_lock_, key.hash());
-      if (OB_FAIL(get_dict_info(key, info))) {
-        if (OB_HASH_NOT_EXIST == ret) {
-          // dict not exist, make new one, by caller
-          ret = OB_ENTRY_NOT_EXIST;
-        } else {
-        }
-      }
-    }
-    if (OB_FAIL(ret)) {
-    } else if (OB_FAIL(ObFTRangeDict::try_load_cache(desc, info.range_count_, container))) {
-      if (OB_ENTRY_NOT_EXIST == ret) {
-        // dict not exist, make new one, by caller
-      } else {
-      }
-    }
-  }
-
-  return ret;
-}
-
-
-int ObFTDictHub::get_dict_info(const ObFTDictInfoKey &key, ObFTDictInfo &info)
-{
-  int ret = OB_SUCCESS;
-
-  if (OB_FAIL(dict_map_.get_refactored(key, info))) {
-    if (OB_HASH_NOT_EXIST != ret) {
-    }
-  }
-
-  return ret;
-}
-
-int ObFTDictHub::put_dict_info(const ObFTDictInfoKey &key, const ObFTDictInfo &info)
-{
-  int ret = OB_SUCCESS;
-  const int cover_exist_flag = 1;
-  if (OB_FAIL(dict_map_.set_refactored(key, info, cover_exist_flag))) {
-  }
-
-  return ret;
-}
-} //  namespace storage
-} //  namespace oceanbase
+} // namespace storage
+} // namespace oceanbase

@@ -22,6 +22,7 @@
 
 #include "common/json_type/ob_json_tree.h"
 #include "share/ob_force_print_log.h"
+#include "share/ob_errno.h"
 #include "storage/fts/dict/ob_ft_dict_hub.h"
 #include "storage/fts/ob_beng_ft_parser.h"
 #include "storage/fts/ob_ik_ft_parser.h"
@@ -30,7 +31,6 @@
 #include "data_plane/fts/ob_fts_parser_property.h"
 #include "storage/fts/ob_fts_stop_word.h"
 #include "storage/fts/ob_whitespace_ft_parser.h"
-
 namespace oceanbase
 {
 namespace storage
@@ -216,9 +216,8 @@ int ObFTParseData::init_dict_hub()
 {
   // make dict
   int ret = OB_SUCCESS;
-  if (OB_ISNULL(dict_hub_ = OB_NEWx(ObFTDictHub, &handler_allocator_))) {
+  if (OB_ISNULL(dict_hub_ = OB_NEWx(ObFTDictHub, &handler_allocator_, handler_allocator_))) {
     ret = OB_ALLOCATE_MEMORY_FAILED;
-  } else if (OB_FAIL(dict_hub_->init())) {
   }
   return ret;
 }
@@ -232,7 +231,6 @@ void ObFTParseData::destroy()
   }
 
   if (!OB_ISNULL(dict_hub_)) {
-    dict_hub_->destroy();
     dict_hub_->~ObFTDictHub();
     handler_allocator_.free(dict_hub_);
     dict_hub_ = nullptr;

@@ -25,11 +25,11 @@
 #include "lib/string/ob_string.h"
 #include "lib/utility/ob_macro_utils.h"
 #include "lib/utility/ob_print_utils.h"
+#include "share/ob_errno.h"
 #include "storage/fts/ob_fts_literal.h"
 #include "data_plane/fts/ob_fts_parser_helper.h"
 
 #define USING_LOG_PREFIX STORAGE_FTS
-
 namespace oceanbase
 {
 namespace storage
@@ -1016,6 +1016,10 @@ int ObFTParserJsonProps::show_parser_properties(const ObFTParserJsonProps &prope
 int ObFTParserProperty::parse_for_parser_helper(const ObFTParser &parser, const ObString &json_str)
 {
   int ret = OB_SUCCESS;
+  if (json_str.empty() && parser.is_builtin() && !parser.is_ik()) {
+    *this = ObFTParserProperty();
+    return ret;
+  }
   ObFTParserJsonProps props;
   if (OB_FAIL(props.init())) {
   } else if (OB_FAIL(props.parse_from_valid_str(json_str))) {
