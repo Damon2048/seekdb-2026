@@ -1,0 +1,21 @@
+{
+  "binary_sha256": "908838815ec0399ae5c86e13b9a23e0d7b96d2cadb72173f6cc1e900dd99afa8",
+  "rounds": 3,
+  "seed": 20261111,
+  "scope": "local request latency and process counters, not official cgroup T/B/M",
+  "medians": {
+    "cache_off": {
+      "write_request_seconds": 1.0607411870005308,
+      "index_build_seconds": 0.2975749210008871,
+      "query_request_seconds": 6.345079059989985
+    },
+    "cache_on": {
+      "write_request_seconds": 1.0592381939977713,
+      "index_build_seconds": 0.29588588800015714,
+      "query_request_seconds": 0.8360695019846389
+    }
+  },
+  "query_speedup": 7.589176551624249,
+  "all_recall_groups_equal_one": true,
+  "all_restarts_verified": true
+}

@@ -1,0 +1,29 @@
+{
+  "rows": 10000,
+  "dimensions": 128,
+  "queries": 1000,
+  "seed": 20261111,
+  "distribution": "uniform",
+  "mode": "exact",
+  "cache_bytes": 4194304,
+  "write_request_seconds": 1.075186933002442,
+  "search_cache_enabled": true,
+  "index_build_seconds": 0.29588588800015714,
+  "query_request_seconds": 0.8360695019846389,
+  "write_process_counters": {
+    "VmHWM": 5816320,
+    "read_bytes": 0,
+    "write_bytes": 30720000
+  },
+  "query_process_counters": {
+    "VmHWM": 13398016,
+    "read_bytes": 0,
+    "write_bytes": 64344064
+  },
+  "recall_at_10": {
+    "unfiltered": 1.0,
+    "filtered": 1.0
+  },
+  "restart_verified": true,
+  "measurement_scope": "local request latency and process counters; not formal cgroup B/M"
+}

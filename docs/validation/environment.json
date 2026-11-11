@@ -1,0 +1,28 @@
+{
+  "date": "2026-11-11",
+  "os": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+  "compiler": "g++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+  "python": "3.12.3",
+  "source_sha256": {
+    "src/minivectordb/codec.cpp": "9150dd64f4be1783efc9a2dc4f8670375fd13fc4fe1b5122e58ad01e39c30cd2",
+    "src/minivectordb/engine.cpp": "20197b2a8fc20cd817ad497a311fa0f76e8dc1de72226766b3b223a12120da4a",
+    "src/minivectordb/engine.hpp": "6c5004ccf783a34da0fe9a84d4b035abebdbf00abc0dad0d968ce887f795c23b",
+    "src/minivectordb/json.hpp": "e07efa3841778e9751d35d7e816059b183fc9a91d2695ce8f3c8e074bfbe21ae",
+    "src/minivectordb/main.cpp": "fd41cbc98275bffbe9acb9c930aebc8bda13707a41590e432f9b7dd316ab83dc",
+    "src/minivectordb/sql.cpp": "0e3825ad9bb78cbfa3e0e751b5bfb982376eec86238dd36226d1289355038730",
+    "src/minivectordb/storage.cpp": "af430ba768b2691b700df0155c673e9c7a7df8ad00341bc61012c0c8da805325",
+    "src/minivectordb/storage.hpp": "4dca567f16759bc7b592b12c7e225643bb48ddf9bb378a979fb4ad9a63703bac",
+    "src/minivectordb/types.hpp": "7fc7990a1942cb027e6040c8231e3e6400a713dbc556ce085eeccfbf922d76ff"
+  },
+  "binary_sha256": "908838815ec0399ae5c86e13b9a23e0d7b96d2cadb72173f6cc1e900dd99afa8",
+  "docker_available_locally": false,
+  "checks": {
+    "make_test": "PASS: parser/type/codec, storage, engine, public20/20, functional, seeded randomized SQL/TopK, crash hooks, out-of-core",
+    "storage_stress": "PASS: 25000 x 4096-byte payloads in one transaction; savepoint rollback and restart; 64 KiB cache / 48 MiB RLIMIT_AS",
+    "sql_stress": "PASS: 25000 rows with 2048-character payloads; full-table update/rollback and external sorting; 128 KiB cache / 48 MiB RLIMIT_AS",
+    "asan_ubsan": "PASS: public20/20, functional, randomized, crash/repeated-recovery hooks and engine/cache regression; RLIMIT_AS checks excluded because ASan reserves virtual address space",
+    "docker": "NOT RUN: no Docker CLI/daemon installed locally; workflow added to build and test actual read-only container",
+    "formal_hidden_cases": "NOT RUN: not available locally",
+    "formal_score": "NOT MEASURED: local process counters are not official cgroup accounting"
+  }
+}

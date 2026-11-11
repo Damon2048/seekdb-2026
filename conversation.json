@@ -1,0 +1,110 @@
+{
+  "format": "minivectordb-authentic-development-excerpts-v1",
+  "synthetic": false,
+  "date": "2026-11-11",
+  "scope": "Curated excerpts, not a complete chat export. User text and tool outputs below are actual recorded text. Architectural summaries are explicitly agent-authored. No hidden chain of thought is included.",
+  "attribution": "The user requested research, implementation, correctness-first ordering, a named Git commit and a remote push. The user has not provided independent algorithm explanations or interpreted experiments in these excerpts. Agent planning, implementation and test analysis must not be counted as student-authored understanding.",
+  "user_prompts": [
+    {
+      "id": "u1",
+      "role": "student",
+      "content": "1.深入学习当前项目\n2.深入学习当前赛题，文件名为Q0.md\n3.去互联网上寻找公开2026-Oceanbase数据库比赛关于这道赛题的题解或者github仓库，学习别人的思路。"
+    },
+    {
+      "id": "u2",
+      "role": "student",
+      "content": "结合你学到的思路，制定详细的实现计划并开始实现 MiniVectorDB，\n先保证功能、事务和崩溃恢复正确，再优化性能。\n请你完成git提交时，命名为Q0：MiniVectorDB，并更新到远端仓库"
+    },
+    {
+      "id": "u3",
+      "role": "student",
+      "content": "继续"
+    }
+  ],
+  "conversations": [
+    {
+      "id": "a1",
+      "role": "agent",
+      "content": "实现分为五步，每步都留验证记录：\n\n1. 自研 SQL 解析、类型校验和 JSONL 协议，保留 BIGINT 精度及 float32 语义。\n2. 实现磁盘存储和有界缓存，避免依赖全量数据常驻内存。\n3. 加入语句保存点、显式事务和 WAL，验证失败语句只撤销自身、提交后才能返回成功。\n4. 实现精确 TopK 和可维护的向量索引，交叉验证过滤、排序、提交和回滚后的结果。\n5. 跑公开用例，再补充强杀、恢复中再次强杀、大事务及低内存测试；正确性通过后再测性能。"
+    },
+    {
+      "id": "a2",
+      "role": "agent",
+      "content": "存储方案已确定：未提交页面单独暂存，提交时先同步带校验的 WAL，再应用到数据文件；checkpoint 在数据文件同步后才能回收日志。这样大事务可以溢写到磁盘，恢复也能重复执行。"
+    },
+    {
+      "id": "a3",
+      "role": "agent_summary",
+      "content": "Independent review reproduced an UPDATE reported as failed when response-spool creation failed after mutation. Small write acknowledgements now bypass spooling, and transport failure cannot be relabelled as SQL failure. A chmod(data_dir,0500) transaction regression exercises the corrected boundary."
+    },
+    {
+      "id": "a4",
+      "role": "agent_summary",
+      "content": "A targeted mixed-width B+tree key test reproduced B+tree node overflow with count-median splitting. The splitter now balances encoded bytes and requires both resulting pages to fit; the formerly failing case is retained in storage_unit.cpp."
+    },
+    {
+      "id": "a5",
+      "role": "agent_summary",
+      "content": "Search optimization is bounded to a single 8 MiB columnar cache, invalidated on non-SELECT statements and exceptions. Oversized tables retain disk scans and a bounded negative cache avoids repeated failed construction. The exact same binary can disable the cache to isolate its measured effect. Distance arithmetic and filtering semantics remain exact."
+    }
+  ],
+  "experiments": [
+    {
+      "id": "e1",
+      "source": "agent_authored_test_summary",
+      "command": "make -j2 test",
+      "output": "Parser/type/codec, storage, engine ordering and cache, functional, randomized, and crash checks passed. The exact public-case output is recorded separately below.",
+      "annotation": "Summary of observed results; not presented as a verbatim tool transcript."
+    },
+    {
+      "id": "e2",
+      "source": "tool_output",
+      "command": "python3 tests/regression.py --binary build/minivectordb --stress",
+      "output": "sql_crud: PASS \nsql_comparisons: PASS \nsql_ordering: PASS \nsql_empty: PASS \nsql_primary_key: PASS \nsql_unicode: PASS \nsql_bigint: PASS \nsql_unsupported: PASS \nstorage_restart: PASS \nvector_euclidean: PASS \ntransaction_commit: PASS \ntransaction_rollback: PASS \nstorage_mutations: PASS \nstorage_multiple_tables: PASS \nvector_ties_and_filter: PASS \nvector_float32: PASS \nvector_index_maintenance: PASS \ntransaction_failed_insert: PASS \ntransaction_autocommit_atomic: PASS \ntransaction_shutdown_rollback: PASS \n",
+      "annotation": "Exact public-case output excerpt from the final validation run."
+    },
+    {
+      "id": "e3",
+      "source": "tool_output",
+      "command": "./build/storage-test --stress",
+      "output": "PASS storage stress: 25000 x 4096-byte payloads, one large transaction, rollback, restart; 64 KiB cache / 48 MiB RLIMIT_AS"
+    },
+    {
+      "id": "e4",
+      "source": "tool_output",
+      "command": "python3 tests/regression.py --binary build/minivectordb --stress",
+      "output": "PASS out-of-core: 25000 rows, 128 KiB cache, 48 MiB address-space limit"
+    },
+    {
+      "id": "e5",
+      "source": "tool_output",
+      "command": "python3 tests/benchmark_compare.py --binary build/minivectordb --rounds 3",
+      "output": "{\n  \"binary_sha256\": \"908838815ec0399ae5c86e13b9a23e0d7b96d2cadb72173f6cc1e900dd99afa8\",\n  \"rounds\": 3,\n  \"seed\": 20261111,\n  \"scope\": \"local request latency and process counters, not official cgroup T/B/M\",\n  \"medians\": {\n    \"cache_off\": {\n      \"write_request_seconds\": 1.0607411870005308,\n      \"index_build_seconds\": 0.2975749210008871,\n      \"query_request_seconds\": 6.345079059989985\n    },\n    \"cache_on\": {\n      \"write_request_seconds\": 1.0592381939977713,\n      \"index_build_seconds\": 0.29588588800015714,\n      \"query_request_seconds\": 0.8360695019846389\n    }\n  },\n  \"query_speedup\": 7.589176551624249,\n  \"all_recall_groups_equal_one\": true,\n  \"all_restarts_verified\": true\n}"
+    },
+    {
+      "id": "e6",
+      "source": "tool_output",
+      "command": "python3 tests/benchmark.py --binary build/minivectordb --mode ann --distribution clustered --seed 11012",
+      "output": "{\n  \"rows\": 10000,\n  \"dimensions\": 128,\n  \"queries\": 1000,\n  \"seed\": 11012,\n  \"distribution\": \"clustered\",\n  \"mode\": \"ann\",\n  \"cache_bytes\": 4194304,\n  \"write_request_seconds\": 1.085486626000602,\n  \"search_cache_enabled\": true,\n  \"index_build_seconds\": 0.3264749199997823,\n  \"query_request_seconds\": 1.021251087005112,\n  \"write_process_counters\": {\n    \"VmHWM\": 5369856,\n    \"read_bytes\": 0,\n    \"write_bytes\": 30720000\n  },\n  \"query_process_counters\": {\n    \"VmHWM\": 13389824,\n    \"read_bytes\": 0,\n    \"write_bytes\": 64344064\n  },\n  \"recall_at_10\": {\n    \"unfiltered\": 1.0,\n    \"filtered\": 1.0\n  },\n  \"restart_verified\": true,\n  \"measurement_scope\": \"local request latency and process counters; not formal cgroup B/M\"\n}"
+    },
+    {
+      "id": "e7",
+      "source": "tool_output",
+      "command": "./build/storage-test before byte-balanced split fix",
+      "output": "terminate called after throwing an instance of 'mvdb::Error'\n  what():  B+tree node overflow",
+      "annotation": "Observed failure before the fix; this is not a final-version failure."
+    }
+  ],
+  "design": {
+    "source": "agent_authored_summary",
+    "content": "Original C++20 parser, tagged binary codec, packed-value B+tree storage, bounded LRU, disk transaction staging/undo, complete-page CRC WAL, idempotent committed replay, statement savepoints, transactional disk Flat index, bounded TopK/external sorting and optional bounded columnar search cache. No participant source code or external database/vector-index engine is embedded."
+  },
+  "limitations": [
+    "Only curated excerpts are retained; this is not proof of additional student contributions outside these prompts.",
+    "ANN requests currently return exact results. No approximate pruning is implemented.",
+    "Docker image was not built locally because Docker is absent. CI contains the actual container checks but its result is not claimed here.",
+    "Formal 29-case gate, hidden inputs, official resource accounting and ranking scores were not run locally.",
+    "Deleted key slots remain tombstones; growing payloads use append allocation without compaction.",
+    "RLIMIT_AS validates process allocation bounds, not cgroup memory.peak including page cache."
+  ]
+}

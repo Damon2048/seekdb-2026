@@ -1,0 +1,34 @@
+name: MiniVectorDB Q0
+
+on:
+  push:
+    branches: [2026-competition-round2]
+    paths: ['src/minivectordb/**', 'tests/**', 'Makefile', 'Dockerfile', 'protocol_check/**', 'mysqltest/**', '.github/workflows/minivectordb.yml']
+  pull_request:
+    branches: [2026-competition-round2]
+    paths: ['src/minivectordb/**', 'tests/**', 'Makefile', 'Dockerfile', 'protocol_check/**', 'mysqltest/**', '.github/workflows/minivectordb.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  correctness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Build and verify native implementation
+        run: make -j2 test
+      - name: Verify disk spill beyond process memory
+        run: |
+          ./build/storage-test --stress
+          python3 tests/regression.py --binary "$PWD/build/minivectordb" --stress
+      - name: Check address and undefined behavior sanitizers
+        run: |
+          make debug
+          ASAN_OPTIONS=detect_leaks=1 python3 tests/regression.py --binary "$PWD/build/minivectordb-debug" --skip-memory
+      - name: Build submitted container from source
+        run: docker build -t minivectordb:q0 .
+      - name: Verify actual read-only container protocol and public SQL
+        run: python3 protocol_check/run.py --image minivectordb:q0 --output /tmp/mvdb-protocol-docker
