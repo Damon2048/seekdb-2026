@@ -12039,6 +12039,44 @@ int ObLogPlan::prepare_text_retrieval_scan(const ObIArray<ObRawExpr *> &scan_mat
     ObTextRetrievalInfo &tr_info = table_scan->get_text_retrieval_info();
     tr_info.match_expr_ = match_against;
     tr_info.pushdown_match_filter_ = match_pred;
+    if (get_stmt()->is_select_stmt()
+        && NATURAL_LANGUAGE_MODE == match_against->get_mode_flag()
+        && !match_against->is_es_match()) {
+      const ObSelectStmt *stmt = static_cast<const ObSelectStmt *>(get_stmt());
+      const bool bare_match = match_pred->get_expr_type() == T_OP_BOOL
+          && match_pred->get_param_count() == 1
+          && match_pred->get_param_expr(0) == match_against;
+      if (bare_match && stmt->get_table_size() == 1
+          && stmt->get_table_item(0)->is_basic_table()
+          && stmt->get_from_item_size() == 1
+          && stmt->get_condition_size() == 1
+          && stmt->get_condition_expr(0) == match_pred
+          && stmt->get_order_item_size() == 0
+          && !stmt->is_set_stmt() && !stmt->has_subquery()
+          && !stmt->has_distinct() && !stmt->has_having()
+          && !stmt->has_window_function() && !stmt->has_window_function_filter()
+          && !stmt->has_for_update()) {
+        bool count_only = stmt->is_scala_group_by()
+            && stmt->get_select_item_size() == 1
+            && stmt->get_aggr_item_size() == 1
+            && stmt->get_select_item(0).expr_ == stmt->get_aggr_item(0)
+            && stmt->get_aggr_item(0)->get_expr_type() == T_FUN_COUNT
+            && stmt->get_aggr_item(0)->get_real_param_count() == 0
+            && !stmt->get_aggr_item(0)->is_param_distinct()
+            && !stmt->has_limit();
+        bool constant_rows = stmt->has_limit() && !stmt->has_group_by()
+            && stmt->get_select_item_size() > 0;
+        for (int64_t i = 0; constant_rows && i < stmt->get_select_item_size(); ++i) {
+          constant_rows = stmt->get_select_item(i).expr_->is_const_expr();
+        }
+        if (count_only || constant_rows) {
+          // Positive BM25 weights make a bare natural-language MATCH a posting
+          // membership test. Neither COUNT(*) nor constant rows observe scores.
+          tr_info.need_calc_relevance_ = false;
+          tr_info.pushdown_match_filter_ = nullptr;
+        }
+      }
+    }
     // The mapping table is absent when the data-table rowkey is used as the document ID.
     table_scan->set_doc_id_index_table_id(tr_info.doc_id_idx_tid_);
     if (table_scan->is_vec_adaptive_scan() || table_scan->is_vec_idx_scan_post_filter()) {

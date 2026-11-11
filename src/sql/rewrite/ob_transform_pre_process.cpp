@@ -179,7 +179,7 @@ int ObTransformPreProcess::transform_one_stmt(common::ObIArray<ObParentDMLStmt> 
     }
     if (OB_SUCC(ret)) {
       if (stmt->get_match_exprs().count() > 0 &&
-          OB_FAIL(preserve_order_for_fulltext_search(stmt, is_happened))) {
+          OB_FAIL(preserve_order_for_fulltext_search(parent_stmts, stmt, is_happened))) {
       } else {
         trans_happened |= is_happened;
       }
@@ -3788,12 +3788,95 @@ int ObTransformPreProcess::do_flatten_conditions(ObDMLStmt *stmt, ObIArray<ObRaw
   return ret;
 }
 
-// full-text index queries on a single base table are processed with order preservation. 
-// (Order is not preserved in multi-table join scenarios.)
-int ObTransformPreProcess::preserve_order_for_fulltext_search(ObDMLStmt *stmt, bool& trans_happened)
+int ObTransformPreProcess::simplify_counted_fulltext_view(
+    const ObIArray<ObParentDMLStmt> &parent_stmts,
+    ObDMLStmt *stmt,
+    bool &trans_happened)
 {
   int ret = OB_SUCCESS;
   trans_happened = false;
+  if (parent_stmts.empty() || OB_ISNULL(stmt) || !stmt->is_select_stmt()) {
+    return ret;
+  }
+  ObDMLStmt *parent = parent_stmts.at(parent_stmts.count() - 1).stmt_;
+  if (OB_ISNULL(parent) || !parent->is_select_stmt()) {
+    return ret;
+  }
+  ObSelectStmt *outer = static_cast<ObSelectStmt *>(parent);
+  ObSelectStmt *inner = static_cast<ObSelectStmt *>(stmt);
+  if (!outer->is_scala_group_by() || outer->get_select_item_size() != 1
+      || outer->get_aggr_item_size() != 1 || outer->get_table_size() != 1
+      || outer->get_from_item_size() != 1 || outer->get_column_size() != 0
+      || !outer->get_condition_exprs().empty() || outer->has_having()
+      || outer->has_order_by() || outer->has_distinct() || outer->has_window_function()
+      || outer->is_set_stmt() || outer->has_limit() || outer->has_for_update()
+      || outer->has_subquery() || outer->has_select_into()
+      || !outer->get_qualify_filters().empty() || !outer->get_semi_infos().empty()) {
+    return ret;
+  }
+  const TableItem *view = outer->get_table_item(0);
+  const ObAggFunRawExpr *count = outer->get_aggr_item(0);
+  if (OB_ISNULL(view) || !view->is_generated_table() || view->ref_query_ != inner
+      || OB_ISNULL(count) || count->get_expr_type() != T_FUN_COUNT
+      || count->get_param_count() != 0 || count->is_param_distinct()
+      || outer->get_select_item(0).expr_ != count
+      || inner->get_table_size() != 1 || inner->get_from_item_size() != 1
+      || inner->get_match_exprs().count() != 1 || inner->get_condition_exprs().count() != 1
+      || OB_ISNULL(inner->get_limit_expr()) || inner->get_offset_expr() != nullptr
+      || inner->get_limit_percent_expr() != nullptr || inner->is_fetch_with_ties()
+      || inner->has_order_by() || inner->has_group_by() || inner->has_distinct()
+      || inner->has_having() || inner->has_window_function() || inner->is_set_stmt()
+      || inner->has_for_update() || inner->has_subquery() || inner->has_select_into()
+      || !inner->get_qualify_filters().empty() || !inner->get_semi_infos().empty()) {
+    return ret;
+  }
+  const TableItem *table = inner->get_table_item(0);
+  const ObMatchFunRawExpr *match = inner->get_match_exprs().at(0);
+  ObRawExpr *predicate = inner->get_condition_exprs().at(0);
+  if (OB_ISNULL(table) || !table->is_basic_table() || OB_ISNULL(match)
+      || match->get_mode_flag() != NATURAL_LANGUAGE_MODE
+      || OB_ISNULL(match->get_search_key()) || !match->get_search_key()->is_const_expr()
+      || OB_ISNULL(predicate)) {
+    return ret;
+  }
+  const bool bare_match = predicate == match
+      || (predicate->get_expr_type() == T_OP_BOOL && predicate->get_param_count() == 1
+          && predicate->get_param_expr(0) == match);
+  if (!bare_match) {
+    return ret;
+  }
+  for (int64_t i = 0; i < inner->get_select_item_size(); ++i) {
+    const ObRawExpr *expr = inner->get_select_item(i).expr_;
+    if (OB_ISNULL(expr) || (!expr->is_column_ref_expr() && !expr->is_const_expr())) {
+      return ret;
+    }
+  }
+
+  // COUNT(*) observes only the number of rows from this limited view.
+  // Its unused simple projections neither require lookup nor determine the answer.
+  ObConstRawExpr *one = nullptr;
+  if (OB_FAIL(ObRawExprUtils::build_const_int_expr(*ctx_->expr_factory_,
+                                                  ObIntType, 1, one))) {
+  } else {
+    for (int64_t i = 0; i < inner->get_select_item_size(); ++i) {
+      inner->get_select_item(i).expr_ = one;
+    }
+    trans_happened = true;
+  }
+  return ret;
+}
+
+// full-text index queries on a single base table are processed with order preservation.
+// (Order is not preserved in multi-table join scenarios.)
+int ObTransformPreProcess::preserve_order_for_fulltext_search(
+    const ObIArray<ObParentDMLStmt> &parent_stmts,
+    ObDMLStmt *stmt,
+    bool &trans_happened)
+{
+  int ret = simplify_counted_fulltext_view(parent_stmts, stmt, trans_happened);
+  if (OB_FAIL(ret) || trans_happened) {
+    return ret;
+  }
   TableItem *table_item = NULL;
   ObRawExpr *match_expr = nullptr;
   if (OB_ISNULL(stmt)) {

@@ -40,6 +40,7 @@
 #include "sql/engine/px/ob_px_dtl_msg.h"
 #include "query/vector/ob_vector_index_util.h"
 #include "sql/resolver/ddl/ob_fts_index_builder_util.h"
+#include "data_plane/ob_order_perserving_encoder.h"
 #include "storage/tx/ob_ts_mgr.h"
 #include "storage/tablet/ob_tablet_binding_helper.h"
 #include "rootserver/ddl_task/ob_ddl_task.h"
@@ -345,6 +346,8 @@ int ObDDLTaskUtil::generate_build_replica_sql(const int64_t data_table_id,
     bool is_shadow_column = false;
     const int64_t real_parallelism = ObDDLTaskUtil::get_real_parallelism(parallelism);
     const bool is_rowkey_doc_aux_table = dest_table_schema->is_rowkey_doc_id();
+    bool use_encoded_sort = dest_table_schema->is_fts_index_aux()
+        || dest_table_schema->is_fts_doc_word_aux();
     uint64_t doc_id_col_id = OB_INVALID_ID;
     uint64_t ft_id_col_id = OB_INVALID_ID;
     // get dest table column names
@@ -459,6 +462,12 @@ int ObDDLTaskUtil::generate_build_replica_sql(const int64_t data_table_id,
         } else if (OB_FAIL(rowkey_column_names.push_back(ObColumnNameInfo(column_schema->get_column_name_str(), is_shadow_column)))) {
         } else if (OB_FAIL(order_column_ids.push_back(col_id))) {
         }
+        if (OB_SUCC(ret) && use_encoded_sort) {
+          const ObObjType type = column_schema->get_data_type();
+          const ObCollationType collation = column_schema->get_collation_type();
+          use_encoded_sort = ObOrderPerservingEncoder::can_encode_sortkey(type, collation)
+              || ObOrderPerservingEncoder::can_encode_varlen_sortkey(type, collation);
+        }
       }
     }
 
@@ -534,8 +543,8 @@ int ObDDLTaskUtil::generate_build_replica_sql(const int64_t data_table_id,
         }
         if (OB_FAIL(ret)) {
         } else {
-          if (OB_FAIL(sql_string.assign_fmt("INSERT /*+ enable_parallel_dml parallel(%ld) opt_param('ddl_execution_id', %ld) opt_param('ddl_task_id', %ld) opt_param('enable_newsort', 'false') %.*s use_px */INTO `%.*s`.`%.*s` %.*s(%.*s) SELECT /*+ index(`%.*s` primary) %.*s */ %.*s from `%.*s`.`%.*s` %.*s as of snapshot %ld %.*s",
-              real_parallelism, execution_id, task_id,
+          if (OB_FAIL(sql_string.assign_fmt("INSERT /*+ enable_parallel_dml parallel(%ld) opt_param('ddl_execution_id', %ld) opt_param('ddl_task_id', %ld) opt_param('enable_newsort', '%s') %.*s use_px */INTO `%.*s`.`%.*s` %.*s(%.*s) SELECT /*+ index(`%.*s` primary) %.*s */ %.*s from `%.*s`.`%.*s` %.*s as of snapshot %ld %.*s",
+              real_parallelism, execution_id, task_id, use_encoded_sort ? "true" : "false",
               static_cast<int>(strlen(io_read_hint)), io_read_hint,
               static_cast<int>(new_dest_database_name.length()), new_dest_database_name.ptr(), static_cast<int>(new_dest_table_name.length()), new_dest_table_name.ptr(),
               static_cast<int>(partition_names.length()), partition_names.ptr(),

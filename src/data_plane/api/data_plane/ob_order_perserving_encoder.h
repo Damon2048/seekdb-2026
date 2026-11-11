@@ -115,6 +115,13 @@ public:
                                 int64_t &to_len);
 
   static int encode_tails(unsigned char *to, int64_t max_buf_len, int64_t &to_len, bool is_mem, common::ObCollationType cs,  bool with_empty_str);
+  // Keep variable-length strings opt-in until their collation ordering is supported.
+  inline static bool can_encode_varlen_sortkey(common::ObObjType type, common::ObCollationType cs)
+  {
+    return type == ObVarcharType
+        && (cs == CS_TYPE_UTF8MB4_GENERAL_CI || cs == CS_TYPE_BINARY);
+  }
+
   inline static bool can_encode_sortkey(common::ObObjType type, common::ObCollationType cs)
   {
     return (type == ObTinyIntType || type == ObSmallIntType || type == ObDateType

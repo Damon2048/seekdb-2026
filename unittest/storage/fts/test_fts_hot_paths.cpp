@@ -15,13 +15,16 @@
  */
 
 #include <gtest/gtest.h>
+#include <array>
 #include <chrono>
 #include <cstdio>
 #include <string>
+#include <vector>
 #include "storage/fts/ik/ob_ik_char_util.h"
 #include "storage/fts/ik/ob_ik_processor.h"
 #include "storage/fts/ob_fts_parser_property.h"
 #include "storage/fts/ob_fts_stop_word.h"
+#include "storage/ob_order_perserving_encoder.h"
 
 #include "lib/alloc/alloc_struct.h"
 #include "lib/container/ob_vector.h"
@@ -282,4 +285,103 @@ TEST(FtsHotPaths, dictionary_range_search_matches_linear_reference)
     dictionary.ordered_ranges_ = ordered;
     EXPECT_EQ(OB_ENTRY_NOT_EXIST, dictionary.find_first_char_range(ObString("a"), result));
   }
+}
+
+
+namespace {
+void check_encoded_string_order(const std::vector<std::string> &values, ObCollationType collation)
+{
+  using oceanbase::share::ObEncParam;
+  using oceanbase::share::ObSortkeyConditioner;
+  ASSERT_EQ(OB_SUCCESS, ObCharset::init_charset());
+  for (bool ascending : {false, true}) {
+    for (bool null_first : {false, true}) {
+      for (bool simd : {false, true}) {
+        std::vector<std::string> encoded;
+        for (size_t index = 0; index <= values.size(); ++index) {
+          ObDatum datum;
+          if (index == values.size()) {
+            datum.set_null();
+          } else {
+            datum.set_string(values[index].data(), values[index].size());
+          }
+          ObEncParam param;
+          param.type_ = ObVarcharType;
+          param.cs_type_ = collation;
+          param.is_asc_ = ascending;
+          param.is_nullable_ = true;
+          param.is_null_first_ = null_first;
+          param.is_memcmp_ = false;
+          param.is_simdopt_ = simd;
+          std::array<unsigned char, 2048> buffer{};
+          int64_t length = 0;
+          ASSERT_EQ(OB_SUCCESS, ObSortkeyConditioner::process_key_conditioning(
+              datum, buffer.data(), buffer.size(), length, param));
+          ASSERT_TRUE(param.is_valid_uni_);
+          encoded.emplace_back(reinterpret_cast<const char *>(buffer.data()), length);
+        }
+        for (size_t left = 0; left < encoded.size(); ++left) {
+          for (size_t right = 0; right < encoded.size(); ++right) {
+            const bool left_null = left == values.size();
+            const bool right_null = right == values.size();
+            int expected = 0;
+            if (left_null || right_null) {
+              expected = left_null == right_null ? 0 : (left_null == null_first ? -1 : 1);
+            } else {
+              expected = ObCharset::strcmpsp(collation,
+                  values[left].data(), values[left].size(),
+                  values[right].data(), values[right].size(), false);
+              if (!ascending) {
+                expected = -expected;
+              }
+            }
+            const int actual = encoded[left].compare(encoded[right]);
+            ASSERT_EQ(expected < 0, actual < 0)
+                << "collation=" << collation << " ascending=" << ascending
+                << " null_first=" << null_first << " simd=" << simd
+                << " left=" << left << " right=" << right;
+            ASSERT_EQ(expected > 0, actual > 0)
+                << "collation=" << collation << " ascending=" << ascending
+                << " null_first=" << null_first << " simd=" << simd
+                << " left=" << left << " right=" << right;
+          }
+        }
+      }
+    }
+  }
+}
+} // namespace
+
+TEST(FtsSortKeys, binary_zero_bytes_preserve_order)
+{
+  const std::vector<std::string> values{
+      "", std::string("\0", 1), std::string("\0\0", 2), std::string("\0\1", 2),
+      std::string("\1", 1), std::string("\1\0", 2), " ", "a",
+      std::string("a\0", 2), std::string("a\0b", 3), "a ",
+      std::string("\x7f", 1), std::string("\xff", 1)};
+  check_encoded_string_order(values, CS_TYPE_BINARY);
+}
+
+TEST(FtsSortKeys, general_ci_equivalence_and_space_order_match_comparator)
+{
+  const std::vector<std::string> values{
+      "", " ", "   ", std::string("\0", 1), std::string("\0 ", 2),
+      "\t", "\n", "a", "A", "a ", "A  ", " a", "a  b", "a b",
+      "Café", "CAFE", "cafe ", "İ", "ı", "ß", "中", "国", "😀", "😃"};
+  check_encoded_string_order(values, CS_TYPE_UTF8MB4_GENERAL_CI);
+}
+
+TEST(FtsSortKeys, variable_length_gate_is_limited_to_supported_collations)
+{
+  using oceanbase::share::ObOrderPerservingEncoder;
+  EXPECT_TRUE(ObOrderPerservingEncoder::can_encode_varlen_sortkey(
+      ObVarcharType, CS_TYPE_UTF8MB4_GENERAL_CI));
+  EXPECT_TRUE(ObOrderPerservingEncoder::can_encode_varlen_sortkey(
+      ObVarcharType, CS_TYPE_BINARY));
+  for (ObCollationType collation :
+      {CS_TYPE_UTF8MB4_BIN, CS_TYPE_UTF8MB4_UNICODE_CI, CS_TYPE_GBK_CHINESE_CI}) {
+    EXPECT_FALSE(ObOrderPerservingEncoder::can_encode_varlen_sortkey(ObVarcharType, collation));
+  }
+  EXPECT_FALSE(ObOrderPerservingEncoder::can_encode_varlen_sortkey(
+      ObTextType, CS_TYPE_UTF8MB4_GENERAL_CI));
 }

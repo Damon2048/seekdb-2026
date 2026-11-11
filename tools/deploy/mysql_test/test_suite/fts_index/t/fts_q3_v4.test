@@ -1,0 +1,161 @@
+# Expected query results recorded on the Q3-v3 baseline.
+--disable_warnings
+DROP DATABASE IF EXISTS q3_fts_v4_regression;
+CREATE DATABASE q3_fts_v4_regression;
+--enable_warnings
+USE q3_fts_v4_regression;
+SET NAMES utf8mb4;
+CREATE TABLE docs(id INT PRIMARY KEY, body TEXT) CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+INSERT INTO docs VALUES
+(1,'database search search'),
+(2,'database research'),
+(3,'search index'),
+(4,NULL),
+(5,'the a an'),
+(6,'Café CAFE 中文数据库'),
+(7,'database search'),
+(8,'database index');
+CREATE FULLTEXT INDEX fti ON docs(body) WITH PARSER beng;
+SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST('database search');
+SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST('database');
+SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST('database database search');
+SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST('');
+SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST('the a an');
+SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST('absentword');
+SELECT COUNT(1), SUM(id), MIN(id), MAX(id) FROM docs WHERE MATCH(body) AGAINST('database search');
+SELECT id, ROUND(MATCH(body) AGAINST('database search'),12) AS score
+FROM docs WHERE MATCH(body) AGAINST('database search') ORDER BY score DESC,id;
+SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST('database search') > 0.5;
+SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST('+database -research' IN BOOLEAN MODE);
+SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST('database search') AND id > 2;
+SELECT COUNT(*) FROM (SELECT id FROM docs WHERE MATCH(body) AGAINST('database search') LIMIT 3) v;
+SELECT COUNT(*) FROM (SELECT id FROM docs WHERE MATCH(body) AGAINST('database search') LIMIT 20) v;
+SELECT COUNT(*) FROM (SELECT id FROM docs WHERE MATCH(body) AGAINST('absentword') LIMIT 20) v;
+SELECT COUNT(*) FROM (SELECT id FROM docs WHERE MATCH(body) AGAINST('database search') LIMIT 0) v;
+SELECT COUNT(*) FROM (SELECT id FROM docs WHERE MATCH(body) AGAINST('database search') LIMIT 2 OFFSET 1) v;
+SELECT COUNT(*) FROM (SELECT DISTINCT body FROM docs WHERE MATCH(body) AGAINST('database search') LIMIT 3) v;
+SELECT COUNT(*) FROM (SELECT id FROM docs WHERE MATCH(body) AGAINST('database search') AND id > 4 LIMIT 3) v;
+SELECT id FROM (SELECT id FROM docs WHERE MATCH(body) AGAINST('database search') LIMIT 3) v ORDER BY id;
+SELECT SUM(id) FROM (SELECT id FROM docs WHERE MATCH(body) AGAINST('database search') LIMIT 3) v;
+SELECT COUNT(*) FROM (SELECT id FROM docs WHERE MATCH(body) AGAINST('database search') ORDER BY id DESC LIMIT 3) v;
+
+# Parent value consumers and a stateful projection retain their original paths.
+SELECT COUNT(id) FROM (SELECT id FROM docs WHERE MATCH(body) AGAINST('database search') LIMIT 3) v;
+SET @seen=0;
+SELECT COUNT(*) FROM (SELECT @seen:=@seen+1 AS seq FROM docs
+WHERE MATCH(body) AGAINST('database search') LIMIT 3) v;
+SELECT @seen;
+SELECT SUM(id) FROM (SELECT id FROM docs WHERE MATCH(body) AGAINST('database search')
+ORDER BY MATCH(body) AGAINST('database search') DESC,id LIMIT 2 OFFSET 1) v;
+SELECT COUNT(*) INTO @limited_count FROM (SELECT id FROM docs
+WHERE MATCH(body) AGAINST('database search') LIMIT 2) v;
+SELECT @limited_count;
+SELECT SQL_CALC_FOUND_ROWS id FROM docs WHERE MATCH(body) AGAINST('database search')
+ORDER BY id LIMIT 2;
+SELECT FOUND_ROWS();
+
+# Cached plans must apply the current search text, limit and offset bindings.
+PREPARE limited_count FROM 'SELECT COUNT(*) FROM (SELECT id FROM docs WHERE MATCH(body) AGAINST(?) LIMIT ?) v';
+SET @q='database search', @n=0;
+EXECUTE limited_count USING @q,@n;
+SET @n=2;
+EXECUTE limited_count USING @q,@n;
+SET @n=20;
+EXECUTE limited_count USING @q,@n;
+SET @q='absentword';
+EXECUTE limited_count USING @q,@n;
+DEALLOCATE PREPARE limited_count;
+PREPARE offset_count FROM 'SELECT COUNT(*) FROM (SELECT id FROM docs WHERE MATCH(body) AGAINST(?) LIMIT ? OFFSET ?) v';
+SET @q='database search', @n=2, @off=1;
+EXECUTE offset_count USING @q,@n,@off;
+SET @off=20;
+EXECUTE offset_count USING @q,@n,@off;
+DEALLOCATE PREPARE offset_count;
+
+PREPARE p FROM 'SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST(?)';
+SET @q='database search';
+EXECUTE p USING @q;
+SET @q='';
+EXECUTE p USING @q;
+SET @q='absentword';
+EXECUTE p USING @q;
+SET @q='search';
+EXECUTE p USING @q;
+DEALLOCATE PREPARE p;
+
+# The eight-term union shortcut agrees with the generic ninth-term merge.
+CREATE TABLE terms8(id INT PRIMARY KEY, body TEXT) CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+INSERT INTO terms8 VALUES
+(1,'termaba termabc termabe termabg'),
+(2,'termabb termabd termabf termabh'),
+(3,'termabi'),
+(4,NULL),
+(5,'termaba termabb termaba');
+CREATE FULLTEXT INDEX fti ON terms8(body) WITH PARSER beng;
+SELECT COUNT(*) AS eight_terms FROM terms8 WHERE MATCH(body) AGAINST('termaba termabb termabc termabd termabe termabf termabg termabh');
+SELECT COUNT(*) AS ninth_absent FROM terms8 WHERE MATCH(body) AGAINST('termaba termabb termabc termabd termabe termabf termabg termabh termabsent');
+SELECT COUNT(*) AS ninth_present FROM terms8 WHERE MATCH(body) AGAINST('termaba termabb termabc termabd termabe termabf termabg termabh termabi');
+SELECT COUNT(*) AS repeated_terms FROM terms8 WHERE MATCH(body) AGAINST('termaba termaba termabb termabc termabd termabe termabf termabg termabh termabb');
+SELECT COUNT(*) AS missing_terms FROM terms8 WHERE MATCH(body) AGAINST('absenta absentb absentc absentd absente absentf absentg absenth');
+SELECT COUNT(*) AS scored_terms FROM terms8 WHERE MATCH(body) AGAINST('termaba termabb termabc termabd termabe termabf termabg termabh') > 0;
+SELECT COUNT(*) FROM (SELECT id FROM terms8 WHERE MATCH(body) AGAINST('termaba termabb termabc termabd termabe termabf termabg termabh') LIMIT 2 OFFSET 1) v;
+
+# ROWSETS_MAX_ROWS=0 selects scalar execution in code generation.
+SELECT /*+ OPT_PARAM('ROWSETS_MAX_ROWS', 0) */ COUNT(*) AS scalar_eight FROM terms8 WHERE MATCH(body) AGAINST('termaba termabb termabc termabd termabe termabf termabg termabh');
+SELECT /*+ OPT_PARAM('ROWSETS_MAX_ROWS', 0) */ COUNT(*) AS scalar_nine FROM terms8 WHERE MATCH(body) AGAINST('termaba termabb termabc termabd termabe termabf termabg termabh termabsent');
+SELECT /*+ OPT_PARAM('ROWSETS_MAX_ROWS', 0) */ COUNT(*) AS scalar_repeated FROM terms8 WHERE MATCH(body) AGAINST('termaba termaba termabb termabc termabd termabe termabf termabg termabh termabb');
+SELECT /*+ OPT_PARAM('ROWSETS_MAX_ROWS', 0) */ COUNT(*) AS scalar_missing FROM terms8 WHERE MATCH(body) AGAINST('absenta absentb absentc absentd absente absentf absentg absenth');
+SELECT /*+ OPT_PARAM('ROWSETS_MAX_ROWS', 0) */ COUNT(*) FROM (SELECT id FROM terms8 WHERE MATCH(body) AGAINST('termaba termabb termabc termabd termabe termabf termabg termabh') LIMIT 2 OFFSET 1) v;
+DROP TABLE terms8;
+
+# More than 256 retained terms exercises the TaaT path without score statistics.
+--disable_query_log
+INSERT INTO docs VALUES (9,'termaba termadz termzzz'),(10,'termaaa termaab termaac termaad termaae termaaf termaag termaah termaai termaaj termaba termabb termabc termabd termabe termabf termabg termabh termabi termabj termaca termacb termacc termacd termace termacf termacg termach termaci termacj termada termadb termadc termadd termade termadf termadg termadh termadi termadj termaea termaeb termaec termaed termaee termaef termaeg termaeh termaei termaej termafa termafb termafc termafd termafe termaff termafg termafh termafi termafj termaga termagb termagc termagd termage termagf termagg termagh termagi termagj termaha termahb termahc termahd termahe termahf termahg termahh termahi termahj termaia termaib termaic termaid termaie termaif termaig termaih termaii termaij termaja termajb termajc termajd termaje termajf termajg termajh termaji termajj termbaa termbab termbac termbad termbae termbaf termbag termbah termbai termbaj termbba termbbb termbbc termbbd termbbe termbbf termbbg termbbh termbbi termbbj termbca termbcb termbcc termbcd termbce termbcf termbcg termbch termbci termbcj termbda termbdb termbdc termbdd termbde termbdf termbdg termbdh termbdi termbdj termbea termbeb termbec termbed termbee termbef termbeg termbeh termbei termbej termbfa termbfb termbfc termbfd termbfe termbff termbfg termbfh termbfi termbfj termbga termbgb termbgc termbgd termbge termbgf termbgg termbgh termbgi termbgj termbha termbhb termbhc termbhd termbhe termbhf termbhg termbhh termbhi termbhj termbia termbib termbic termbid termbie termbif termbig termbih termbii termbij termbja termbjb termbjc termbjd termbje termbjf termbjg termbjh termbji termbjj termcaa termcab termcac termcad termcae termcaf termcag termcah termcai termcaj termcba termcbb termcbc termcbd termcbe termcbf termcbg termcbh termcbi termcbj termcca termccb termccc termccd termcce termccf termccg termcch termcci termccj termcda termcdb termcdc termcdd termcde termcdf termcdg termcdh termcdi termcdj termcea termceb termcec termced termcee termcef termceg termceh termcei termcej termcfa termcfb termcfc termcfd termcfe termcff termcfg termcfh termcfi termcfj termcga termcgb termcgc termcgd termcge termcgf termcgg termcgh termcgi termcgj termcha termchb termchc termchd termche termchf termchg termchh termchi termchj termcia termcib termcic termcid termcie termcif termcig termcih termcii termcij termcja termcjb termcjc termcjd termcje termcjf termcjg termcjh termcji termcjj termdaa termdab termdac termdad termdae termdaf termdag termdah termdai termdaj termdba termdbb termdbc termdbd termdbe termdbf termdbg termdbh termdbi termdbj');
+SELECT COUNT(*) AS many_terms FROM docs WHERE MATCH(body) AGAINST('termaaa termaab termaac termaad termaae termaaf termaag termaah termaai termaaj termaba termabb termabc termabd termabe termabf termabg termabh termabi termabj termaca termacb termacc termacd termace termacf termacg termach termaci termacj termada termadb termadc termadd termade termadf termadg termadh termadi termadj termaea termaeb termaec termaed termaee termaef termaeg termaeh termaei termaej termafa termafb termafc termafd termafe termaff termafg termafh termafi termafj termaga termagb termagc termagd termage termagf termagg termagh termagi termagj termaha termahb termahc termahd termahe termahf termahg termahh termahi termahj termaia termaib termaic termaid termaie termaif termaig termaih termaii termaij termaja termajb termajc termajd termaje termajf termajg termajh termaji termajj termbaa termbab termbac termbad termbae termbaf termbag termbah termbai termbaj termbba termbbb termbbc termbbd termbbe termbbf termbbg termbbh termbbi termbbj termbca termbcb termbcc termbcd termbce termbcf termbcg termbch termbci termbcj termbda termbdb termbdc termbdd termbde termbdf termbdg termbdh termbdi termbdj termbea termbeb termbec termbed termbee termbef termbeg termbeh termbei termbej termbfa termbfb termbfc termbfd termbfe termbff termbfg termbfh termbfi termbfj termbga termbgb termbgc termbgd termbge termbgf termbgg termbgh termbgi termbgj termbha termbhb termbhc termbhd termbhe termbhf termbhg termbhh termbhi termbhj termbia termbib termbic termbid termbie termbif termbig termbih termbii termbij termbja termbjb termbjc termbjd termbje termbjf termbjg termbjh termbji termbjj termcaa termcab termcac termcad termcae termcaf termcag termcah termcai termcaj termcba termcbb termcbc termcbd termcbe termcbf termcbg termcbh termcbi termcbj termcca termccb termccc termccd termcce termccf termccg termcch termcci termccj termcda termcdb termcdc termcdd termcde termcdf termcdg termcdh termcdi termcdj termcea termceb termcec termced termcee termcef termceg termceh termcei termcej termcfa termcfb termcfc termcfd termcfe termcff termcfg termcfh termcfi termcfj termcga termcgb termcgc termcgd termcge termcgf termcgg termcgh termcgi termcgj termcha termchb termchc termchd termche termchf termchg termchh termchi termchj termcia termcib termcic termcid termcie termcif termcig termcih termcii termcij termcja termcjb termcjc termcjd termcje termcjf termcjg termcjh termcji termcjj termdaa termdab termdac termdad termdae termdaf termdag termdah termdai termdaj termdba termdbb termdbc termdbd termdbe termdbf termdbg termdbh termdbi termdbj');
+--enable_query_log
+START TRANSACTION;
+UPDATE docs SET body='database search' WHERE id=4;
+DELETE FROM docs WHERE id=1;
+SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST('database search');
+ROLLBACK;
+SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST('database search');
+UPDATE docs SET body='database search' WHERE id=4;
+DELETE FROM docs WHERE id=1;
+SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST('database search');
+DROP INDEX fti ON docs;
+CREATE FULLTEXT INDEX fti ON docs(body) WITH PARSER beng;
+SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST('database search');
+
+CREATE TABLE cn(id INT PRIMARY KEY, body TEXT) CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+INSERT INTO cn VALUES (1,'数据库全文索引'),(2,'数据库 搜索'),(3,'测试数据库全文索引'),(4,NULL);
+CREATE FULLTEXT INDEX fti ON cn(body) WITH PARSER ik;
+SELECT COUNT(*) FROM cn WHERE MATCH(body) AGAINST('数据库 全文');
+SELECT id, ROUND(MATCH(body) AGAINST('数据库 全文'),12) AS score
+FROM cn WHERE MATCH(body) AGAINST('数据库 全文') ORDER BY score DESC,id;
+SELECT COUNT(*) FROM (SELECT id FROM cn WHERE MATCH(body) AGAINST('数据库 全文') LIMIT 2) v;
+# Batch construction across output batches and out-of-row LOB input.
+CREATE TABLE long_docs(id INT PRIMARY KEY, body LONGTEXT) CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+--disable_query_log
+INSERT INTO long_docs VALUES (1, CONCAT('batchaaa batchaab batchaac batchaad batchaae batchaaf batchaag batchaah batchaai batchaaj batchaak batchaal batchaam batchaan batchaao batchaap batchaaq batchaar batchaas batchaat batchaau batchaav batchaaw batchaax batchaay batchaaz batchaba batchabb batchabc batchabd batchabe batchabf batchabg batchabh batchabi batchabj batchabk batchabl batchabm batchabn batchabo batchabp batchabq batchabr batchabs batchabt batchabu batchabv batchabw batchabx batchaby batchabz batchaca batchacb batchacc batchacd batchace batchacf batchacg batchach batchaci batchacj batchack batchacl batchacm batchacn batchaco batchacp batchacq batchacr batchacs batchact batchacu batchacv batchacw batchacx batchacy batchacz batchada batchadb batchadc batchadd batchade batchadf batchadg batchadh batchadi batchadj batchadk batchadl batchadm batchadn batchado batchadp batchadq batchadr batchads batchadt batchadu batchadv batchadw batchadx batchady batchadz batchaea batchaeb batchaec batchaed batchaee batchaef batchaeg batchaeh batchaei batchaej batchaek batchael batchaem batchaen batchaeo batchaep batchaeq batchaer batchaes batchaet batchaeu batchaev batchaew batchaex batchaey batchaez batchafa batchafb batchafc batchafd batchafe batchaff batchafg batchafh batchafi batchafj batchafk batchafl batchafm batchafn batchafo batchafp batchafq batchafr batchafs batchaft batchafu batchafv batchafw batchafx batchafy batchafz batchaga batchagb batchagc batchagd batchage batchagf batchagg batchagh batchagi batchagj batchagk batchagl batchagm batchagn batchago batchagp batchagq batchagr batchags batchagt batchagu batchagv batchagw batchagx batchagy batchagz batchaha batchahb batchahc batchahd batchahe batchahf batchahg batchahh batchahi batchahj batchahk batchahl batchahm batchahn batchaho batchahp batchahq batchahr batchahs batchaht batchahu batchahv batchahw batchahx batchahy batchahz batchaia batchaib batchaic batchaid batchaie batchaif batchaig batchaih batchaii batchaij batchaik batchail batchaim batchain batchaio batchaip batchaiq batchair batchais batchait batchaiu batchaiv batchaiw batchaix batchaiy batchaiz batchaja batchajb batchajc batchajd batchaje batchajf batchajg batchajh batchaji batchajj batchajk batchajl batchajm batchajn batchajo batchajp batchajq batchajr batchajs batchajt batchaju batchajv batchajw batchajx batchajy batchajz batchaka batchakb batchakc batchakd batchake batchakf batchakg batchakh batchaki batchakj batchakk batchakl batchakm batchakn batchako batchakp batchakq batchakr batchaks batchakt batchaku batchakv batchakw batchakx batchaky batchakz batchala batchalb batchalc batchald batchale batchalf batchalg batchalh batchali batchalj batchalk batchall batchalm batchaln batchalo batchalp batchalq batchalr batchals batchalt batchalu batchalv batchalw batchalx batchaly batchalz batchama batchamb batchamc batchamd batchame batchamf batchamg batchamh batchami batchamj batchamk batchaml batchamm batchamn batchamo batchamp batchamq batchamr batchams batchamt batchamu batchamv batchamw batchamx batchamy batchamz batchana batchanb batchanc batchand batchane batchanf batchang batchanh batchani batchanj batchank batchanl batchanm batchann batchano batchanp batchanq batchanr batchans batchant batchanu batchanv batchanw batchanx batchany batchanz batchaoa batchaob batchaoc batchaod batchaoe batchaof batchaog batchaoh batchaoi batchaoj batchaok batchaol batchaom batchaon batchaoo batchaop batchaoq batchaor batchaos batchaot batchaou batchaov batchaow batchaox batchaoy batchaoz batchapa batchapb batchapc batchapd batchape batchapf batchapg batchaph batchapi batchapj batchapk batchapl batchapm batchapn batchapo batchapp batchapq batchapr batchaps batchapt batchapu batchapv batchapw batchapx batchapy batchapz batchaqa batchaqb batchaqc batchaqd batchaqe batchaqf batchaqg batchaqh batchaqi batchaqj batchaqk batchaql batchaqm batchaqn batchaqo batchaqp batchaqq batchaqr batchaqs batchaqt batchaqu batchaqv batchaqw batchaqx batchaqy batchaqz batchara batcharb batcharc batchard batchare batcharf batcharg batcharh batchari batcharj batchark batcharl batcharm batcharn batcharo batcharp batcharq batcharr batchars batchart batcharu batcharv batcharw batcharx batchary batcharz batchasa batchasb batchasc batchasd batchase batchasf batchasg batchash batchasi batchasj batchask batchasl batchasm batchasn batchaso batchasp batchasq batchasr batchass batchast batchasu batchasv batchasw batchasx batchasy batchasz batchata batchatb batchatc batchatd batchate batchatf batchatg batchath batchati batchatj batchatk batchatl batchatm batchatn batchato batchatp batchatq batchatr batchats batchatt batchatu batchatv batchatw batchatx batchaty batchatz batchaua batchaub batchauc batchaud batchaue batchauf batchaug batchauh batchaui batchauj batchauk batchaul batchaum batchaun batchauo batchaup batchauq batchaur batchaus batchaut batchauu batchauv batchauw batchaux batchauy batchauz batchava batchavb batchavc batchavd batchave batchavf batchavg batchavh batchavi batchavj batchavk batchavl batchavm batchavn batchavo batchavp batchavq batchavr batchavs batchavt batchavu batchavv batchavw batchavx batchavy batchavz batchawa batchawb batchawc batchawd batchawe batchawf batchawg batchawh batchawi batchawj batchawk batchawl batchawm batchawn batchawo batchawp batchawq batchawr batchaws batchawt batchawu batchawv batchaww batchawx batchawy batchawz batchaxa batchaxb batchaxc batchaxd batchaxe batchaxf batchaxg batchaxh batchaxi batchaxj batchaxk batchaxl batchaxm batchaxn batchaxo batchaxp batchaxq batchaxr batchaxs batchaxt batchaxu batchaxv batchaxw batchaxx batchaxy batchaxz batchaya batchayb batchayc batchayd batchaye batchayf batchayg batchayh batchayi batchayj batchayk batchayl batchaym batchayn batchayo batchayp batchayq batchayr batchays batchayt batchayu batchayv batchayw batchayx batchayy batchayz batchaza batchazb batchazc batchazd batchaze batchazf batchazg batchazh batchazi batchazj batchazk batchazl batchazm batchazn batchazo batchazp batchazq batchazr batchazs batchazt batchazu batchazv batchazw batchazx batchazy batchazz batchbaa batchbab batchbac batchbad batchbae batchbaf batchbag batchbah batchbai batchbaj batchbak batchbal batchbam batchban batchbao batchbap batchbaq batchbar batchbas batchbat batchbau batchbav batchbaw batchbax batchbay batchbaz batchbba batchbbb batchbbc batchbbd batchbbe batchbbf batchbbg batchbbh batchbbi batchbbj batchbbk batchbbl batchbbm batchbbn batchbbo batchbbp batchbbq batchbbr batchbbs batchbbt batchbbu batchbbv batchbbw batchbbx batchbby batchbbz batchbca batchbcb batchbcc batchbcd batchbce batchbcf batchbcg batchbch batchbci batchbcj batchbck batchbcl batchbcm batchbcn batchbco batchbcp batchbcq batchbcr batchbcs batchbct batchbcu batchbcv batchbcw batchbcx batchbcy batchbcz batchbda batchbdb batchbdc batchbdd batchbde batchbdf batchbdg batchbdh batchbdi batchbdj batchbdk batchbdl batchbdm batchbdn batchbdo batchbdp batchbdq batchbdr batchbds batchbdt batchbdu batchbdv batchbdw batchbdx batchbdy batchbdz batchbea batchbeb batchbec batchbed batchbee batchbef batchbeg batchbeh batchbei batchbej batchbek batchbel batchbem batchben batchbeo batchbep batchbeq batchber batchbes batchbet batchbeu batchbev batchbew batchbex batchbey batchbez batchbfa batchbfb batchbfc batchbfd batchbfe batchbff batchbfg batchbfh batchbfi batchbfj batchbfk batchbfl batchbfm batchbfn batchbfo batchbfp batchbfq batchbfr batchbfs batchbft batchbfu batchbfv batchbfw batchbfx batchbfy batchbfz batchbga batchbgb batchbgc batchbgd batchbge batchbgf batchbgg batchbgh batchbgi batchbgj batchbgk batchbgl batchbgm batchbgn batchbgo batchbgp batchbgq batchbgr batchbgs batchbgt batchbgu batchbgv batchbgw batchbgx batchbgy batchbgz batchbha batchbhb batchbhc batchbhd batchbhe batchbhf batchbhg batchbhh batchbhi batchbhj batchbhk batchbhl batchbhm batchbhn batchbho batchbhp batchbhq batchbhr batchbhs batchbht batchbhu batchbhv batchbhw batchbhx batchbhy batchbhz batchbia batchbib batchbic batchbid batchbie batchbif batchbig batchbih batchbii batchbij batchbik batchbil batchbim batchbin batchbio batchbip batchbiq batchbir batchbis batchbit batchbiu batchbiv batchbiw batchbix batchbiy batchbiz batchbja batchbjb batchbjc batchbjd batchbje batchbjf batchbjg batchbjh batchbji batchbjj batchbjk batchbjl batchbjm batchbjn batchbjo batchbjp batchbjq batchbjr batchbjs batchbjt batchbju batchbjv batchbjw batchbjx batchbjy batchbjz batchbka batchbkb batchbkc batchbkd batchbke batchbkf batchbkg batchbkh batchbki batchbkj batchbkk batchbkl batchbkm batchbkn batchbko batchbkp batchbkq batchbkr batchbks batchbkt batchbku batchbkv batchbkw batchbkx batchbky batchbkz batchbla batchblb batchblc batchbld batchble batchblf batchblg batchblh batchbli batchblj batchblk batchbll batchblm batchbln batchblo batchblp batchblq batchblr batchbls batchblt batchblu batchblv batchblw batchblx batchbly batchblz batchbma batchbmb batchbmc batchbmd batchbme batchbmf batchbmg batchbmh batchbmi batchbmj batchbmk batchbml batchbmm batchbmn batchbmo batchbmp batchbmq batchbmr batchbms batchbmt batchbmu batchbmv batchbmw batchbmx batchbmy batchbmz batchbna batchbnb batchbnc batchbnd batchbne batchbnf batchbng batchbnh batchbni batchbnj batchbnk batchbnl batchbnm batchbnn batchbno batchbnp batchbnq batchbnr batchbns batchbnt batchbnu batchbnv batchbnw batchbnx batchbny batchbnz batchboa batchbob batchboc batchbod batchboe batchbof batchbog batchboh batchboi batchboj batchbok batchbol batchbom batchbon batchboo batchbop batchboq batchbor batchbos batchbot batchbou batchbov batchbow batchbox batchboy batchboz batchbpa batchbpb batchbpc batchbpd batchbpe batchbpf batchbpg batchbph batchbpi batchbpj batchbpk batchbpl batchbpm batchbpn batchbpo batchbpp batchbpq batchbpr batchbps batchbpt batchbpu batchbpv batchbpw batchbpx batchbpy batchbpz batchbqa batchbqb batchbqc batchbqd batchbqe batchbqf batchbqg batchbqh batchbqi batchbqj batchbqk batchbql batchbqm batchbqn batchbqo batchbqp batchbqq batchbqr batchbqs batchbqt batchbqu batchbqv batchbqw batchbqx batchbqy batchbqz batchbra batchbrb batchbrc batchbrd batchbre batchbrf batchbrg batchbrh batchbri batchbrj batchbrk batchbrl batchbrm batchbrn batchbro batchbrp batchbrq batchbrr batchbrs batchbrt batchbru batchbrv batchbrw batchbrx batchbry batchbrz batchbsa batchbsb batchbsc batchbsd batchbse batchbsf batchbsg batchbsh batchbsi batchbsj batchbsk batchbsl batchbsm batchbsn batchbso batchbsp batchbsq batchbsr batchbss batchbst batchbsu batchbsv batchbsw batchbsx batchbsy batchbsz batchbta batchbtb batchbtc batchbtd batchbte batchbtf batchbtg batchbth batchbti batchbtj batchbtk batchbtl batchbtm batchbtn batchbto batchbtp batchbtq batchbtr batchbts batchbtt batchbtu batchbtv batchbtw batchbtx batchbty batchbtz batchbua batchbub batchbuc batchbud batchbue batchbuf batchbug batchbuh batchbui batchbuj batchbuk batchbul batchbum batchbun batchbuo batchbup batchbuq batchbur batchbus batchbut batchbuu batchbuv batchbuw batchbux batchbuy batchbuz batchbva batchbvb batchbvc batchbvd batchbve batchbvf batchbvg batchbvh batchbvi batchbvj batchbvk batchbvl batchbvm batchbvn batchbvo batchbvp batchbvq batchbvr batchbvs batchbvt batchbvu batchbvv batchbvw batchbvx batchbvy batchbvz batchbwa batchbwb batchbwc batchbwd batchbwe batchbwf batchbwg batchbwh batchbwi batchbwj batchbwk batchbwl batchbwm batchbwn batchbwo batchbwp batchbwq batchbwr batchbws batchbwt batchbwu batchbwv batchbww batchbwx batchbwy batchbwz batchbxa batchbxb batchbxc batchbxd batchbxe batchbxf batchbxg batchbxh batchbxi batchbxj batchbxk batchbxl batchbxm batchbxn batchbxo batchbxp batchbxq batchbxr batchbxs batchbxt batchbxu batchbxv batchbxw batchbxx batchbxy batchbxz', REPEAT(' memory common ',10000))),
+                            (2,'batchaaa common'),(3,NULL),(4,'');
+--enable_query_log
+CREATE FULLTEXT INDEX fti ON long_docs(body) WITH PARSER beng;
+SELECT COUNT(*) FROM long_docs WHERE MATCH(body) AGAINST('batchaaa batchbxz');
+SELECT COUNT(*) FROM long_docs WHERE MATCH(body) AGAINST('batchbxz');
+SELECT id FROM long_docs WHERE MATCH(body) AGAINST('batchbxz') ORDER BY id;
+SELECT id FROM long_docs WHERE MATCH(body) AGAINST('batchaaa batchbxz') ORDER BY id;
+SELECT COUNT(*) FROM (SELECT id FROM long_docs WHERE MATCH(body) AGAINST('batchaaa batchbxz') LIMIT 1) v;
+DROP INDEX fti ON long_docs;
+CREATE FULLTEXT INDEX fti ON long_docs(body) WITH PARSER beng;
+SELECT COUNT(*) FROM long_docs WHERE MATCH(body) AGAINST('batchaaa batchbxz');
+SELECT COUNT(*) FROM long_docs WHERE MATCH(body) AGAINST('batchbxz');
+SELECT id FROM long_docs WHERE MATCH(body) AGAINST('batchbxz') ORDER BY id;
+CREATE TABLE partition_docs(id INT PRIMARY KEY, body TEXT) CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci PARTITION BY HASH(id) PARTITIONS 2;
+INSERT INTO partition_docs VALUES (1,'database search'),(2,'database'),(3,'search'),(4,NULL);
+CREATE FULLTEXT INDEX fti ON partition_docs(body) WITH PARSER beng;
+SELECT COUNT(*) FROM partition_docs WHERE MATCH(body) AGAINST('database search');
+SELECT /*+ OPT_PARAM('ROWSETS_MAX_ROWS',0) */ COUNT(*) FROM partition_docs WHERE MATCH(body) AGAINST('database search');
+SELECT id FROM partition_docs WHERE MATCH(body) AGAINST('search') ORDER BY id;
+
+DROP DATABASE q3_fts_v4_regression;
+USE test;

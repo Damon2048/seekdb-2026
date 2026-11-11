@@ -2199,7 +2199,9 @@ ERRSIM_POINT_DEF(EN_TABLE_SCAN_RETRY_WAIT_EVENT_ERRSIM);
 int ObTableScanOp::inner_get_next_batch(const int64_t max_row_cnt)
 {
   int ret = OB_SUCCESS;
-  if (OB_UNLIKELY(rand_scan_processor_.use_rand_scan())) {
+  if (OB_UNLIKELY(MY_SPEC.is_fts_ddl_ && nullptr == tsc_rtdef_.scan_rtdef_.sample_info_)) {
+    ret = inner_get_next_fts_index_batch(max_row_cnt);
+  } else if (OB_UNLIKELY(rand_scan_processor_.use_rand_scan())) {
     if (OB_FAIL(rand_scan_processor_.inner_get_next_batch(max_row_cnt))) {
     }
   } else if (OB_FAIL(inner_get_next_batch_for_tsc(max_row_cnt))) {
@@ -3639,6 +3641,103 @@ int ObTableScanOp::inner_get_next_fts_index_row()
     }
   }
   if (FAILEDx(fill_generated_fts_cols(row))) {
+  }
+  return ret;
+}
+
+int ObTableScanOp::inner_get_next_fts_index_batch(const int64_t max_row_cnt)
+{
+  int ret = OB_SUCCESS;
+  const int64_t column_count = share::ObFtsIndexBuilderUtil::OB_FTS_INDEX_OR_DOC_WORD_TABLE_COL_CNT;
+  const ObObjDatumMapType *types = MY_SPEC.is_fts_index_aux_
+      ? ObFTIndexRowCache::FTS_INDEX_TYPES : ObFTIndexRowCache::FTS_DOC_WORD_TYPES;
+  const ObExprOperatorType *expr_types = MY_SPEC.is_fts_index_aux_
+      ? ObFTIndexRowCache::FTS_INDEX_EXPR_TYPE : ObFTIndexRowCache::FTS_DOC_WORD_EXPR_TYPE;
+  ObExpr *generated[4] = {};
+  int64_t capacity = MIN(max_row_cnt, MY_SPEC.max_batch_size_);
+  clear_evaluated_flag();
+  brs_.size_ = 0;
+  brs_.end_ = false;
+  brs_.all_rows_active_ = true;
+  brs_.skip_->reset(capacity);
+  ObEvalCtx::BatchInfoScopeGuard guard(eval_ctx_);
+  guard.set_batch_idx(0);
+  guard.set_batch_size(1);
+
+  for (int64_t i = 0; OB_SUCC(ret) && i < column_count; ++i) {
+    if (OB_FAIL(get_output_fts_col_expr_by_type(expr_types[i], generated[i]))) {
+    } else if (!generated[i]->is_batch_result()) {
+      capacity = MIN(capacity, 1);
+    }
+  }
+
+  blocksstable::ObDatumRow *row = nullptr;
+  if (OB_FAIL(ret)) {
+  } else if (capacity <= 0) {
+    brs_.end_ = true;
+  } else if (OB_FAIL(fts_index_.get_next_row(row))) {
+    if (OB_ITER_END != ret) {
+    } else if (OB_FAIL(fetch_next_fts_index_rows())) {
+      if (OB_ITER_END == ret) {
+        brs_.end_ = true;
+        ret = OB_SUCCESS;
+      }
+    } else {
+      ret = fts_index_.get_next_row(row);
+    }
+  }
+
+  guard.set_batch_size(capacity);
+  while (OB_SUCC(ret) && !brs_.end_ && brs_.size_ < capacity) {
+    guard.set_batch_idx(brs_.size_);
+    for (int64_t i = 0; OB_SUCC(ret) && i < column_count; ++i) {
+      ObExpr *expr = generated[i];
+      ObDatum &datum = expr->locate_datum_for_write(eval_ctx_);
+      if (OB_FAIL(datum.from_storage_datum(row->storage_datums_[i], types[i]))) {
+      } else {
+        expr->set_evaluated_flag(eval_ctx_);
+        expr->set_evaluated_projected(eval_ctx_);
+      }
+    }
+    if (OB_SUCC(ret)) {
+      ++brs_.size_;
+      if (brs_.size_ < capacity && OB_FAIL(fts_index_.get_next_row(row))) {
+        if (OB_ITER_END == ret) {
+          // Return before fetching another document: the row's pass-through
+          // datums and all doc ID buffers must outlive this entire batch.
+          ret = OB_SUCCESS;
+          break;
+        }
+      }
+    }
+  }
+
+  // The source row stays at slot zero for every batch of this document.
+  // Its checksum was already accumulated by inner_get_next_row_implement().
+  guard.set_batch_idx(0);
+  guard.set_batch_size(brs_.size_);
+  for (int64_t i = 0; OB_SUCC(ret) && brs_.size_ > 0 && i < MY_SPEC.output_.count(); ++i) {
+    ObExpr *expr = MY_SPEC.output_.at(i);
+    bool is_generated = false;
+    for (int64_t j = 0; j < column_count; ++j) {
+      is_generated |= expr == generated[j];
+    }
+    if (is_generated) {
+    } else if (OB_ISNULL(expr)) {
+      ret = OB_ERR_UNEXPECTED;
+    } else {
+      ObDatum *source = nullptr;
+      if (OB_FAIL(expr->eval(eval_ctx_, source))) {
+      } else if (expr->is_batch_result()) {
+        const ObDatum value = *source;
+        ObDatum *datums = expr->locate_datums_for_update(eval_ctx_, brs_.size_);
+        for (int64_t j = 0; j < brs_.size_; ++j) {
+          datums[j] = value;
+          expr->get_evaluated_flags(eval_ctx_).set(j);
+        }
+        expr->set_evaluated_projected(eval_ctx_);
+      }
+    }
   }
   return ret;
 }

@@ -1,0 +1,285 @@
+DROP DATABASE IF EXISTS q3_fts_v4_regression;
+CREATE DATABASE q3_fts_v4_regression;
+USE q3_fts_v4_regression;
+SET NAMES utf8mb4;
+CREATE TABLE docs(id INT PRIMARY KEY, body TEXT) CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+INSERT INTO docs VALUES
+(1,'database search search'),
+(2,'database research'),
+(3,'search index'),
+(4,NULL),
+(5,'the a an'),
+(6,'Café CAFE 中文数据库'),
+(7,'database search'),
+(8,'database index');
+CREATE FULLTEXT INDEX fti ON docs(body) WITH PARSER beng;
+SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST('database search');
+COUNT(*)
+5
+SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST('database');
+COUNT(*)
+4
+SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST('database database search');
+COUNT(*)
+5
+SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST('');
+COUNT(*)
+0
+SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST('the a an');
+COUNT(*)
+0
+SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST('absentword');
+COUNT(*)
+0
+SELECT COUNT(1), SUM(id), MIN(id), MAX(id) FROM docs WHERE MATCH(body) AGAINST('database search');
+COUNT(1)	SUM(id)	MIN(id)	MAX(id)
+5	21	1	8
+SELECT id, ROUND(MATCH(body) AGAINST('database search'),12) AS score
+FROM docs WHERE MATCH(body) AGAINST('database search') ORDER BY score DESC,id;
+id	score
+1	1.124145142337
+7	1.043491400159
+3	0.671869778537
+2	0.371621621622
+8	0.371621621622
+SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST('database search') > 0.5;
+COUNT(*)
+3
+SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST('+database -research' IN BOOLEAN MODE);
+COUNT(*)
+3
+SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST('database search') AND id > 2;
+COUNT(*)
+3
+SELECT COUNT(*) FROM (SELECT id FROM docs WHERE MATCH(body) AGAINST('database search') LIMIT 3) v;
+COUNT(*)
+3
+SELECT COUNT(*) FROM (SELECT id FROM docs WHERE MATCH(body) AGAINST('database search') LIMIT 20) v;
+COUNT(*)
+5
+SELECT COUNT(*) FROM (SELECT id FROM docs WHERE MATCH(body) AGAINST('absentword') LIMIT 20) v;
+COUNT(*)
+0
+SELECT COUNT(*) FROM (SELECT id FROM docs WHERE MATCH(body) AGAINST('database search') LIMIT 0) v;
+COUNT(*)
+0
+SELECT COUNT(*) FROM (SELECT id FROM docs WHERE MATCH(body) AGAINST('database search') LIMIT 2 OFFSET 1) v;
+COUNT(*)
+2
+SELECT COUNT(*) FROM (SELECT DISTINCT body FROM docs WHERE MATCH(body) AGAINST('database search') LIMIT 3) v;
+COUNT(*)
+3
+SELECT COUNT(*) FROM (SELECT id FROM docs WHERE MATCH(body) AGAINST('database search') AND id > 4 LIMIT 3) v;
+COUNT(*)
+2
+SELECT id FROM (SELECT id FROM docs WHERE MATCH(body) AGAINST('database search') LIMIT 3) v ORDER BY id;
+id
+1
+3
+7
+SELECT SUM(id) FROM (SELECT id FROM docs WHERE MATCH(body) AGAINST('database search') LIMIT 3) v;
+SUM(id)
+11
+SELECT COUNT(*) FROM (SELECT id FROM docs WHERE MATCH(body) AGAINST('database search') ORDER BY id DESC LIMIT 3) v;
+COUNT(*)
+3
+SELECT COUNT(id) FROM (SELECT id FROM docs WHERE MATCH(body) AGAINST('database search') LIMIT 3) v;
+COUNT(id)
+3
+SET @seen=0;
+SELECT COUNT(*) FROM (SELECT @seen:=@seen+1 AS seq FROM docs
+WHERE MATCH(body) AGAINST('database search') LIMIT 3) v;
+COUNT(*)
+3
+SELECT @seen;
+@seen
+3
+SELECT SUM(id) FROM (SELECT id FROM docs WHERE MATCH(body) AGAINST('database search')
+ORDER BY MATCH(body) AGAINST('database search') DESC,id LIMIT 2 OFFSET 1) v;
+SUM(id)
+10
+SELECT COUNT(*) INTO @limited_count FROM (SELECT id FROM docs
+WHERE MATCH(body) AGAINST('database search') LIMIT 2) v;
+SELECT @limited_count;
+@limited_count
+2
+SELECT SQL_CALC_FOUND_ROWS id FROM docs WHERE MATCH(body) AGAINST('database search')
+ORDER BY id LIMIT 2;
+id
+1
+2
+SELECT FOUND_ROWS();
+FOUND_ROWS()
+5
+PREPARE limited_count FROM 'SELECT COUNT(*) FROM (SELECT id FROM docs WHERE MATCH(body) AGAINST(?) LIMIT ?) v';
+SET @q='database search', @n=0;
+EXECUTE limited_count USING @q,@n;
+COUNT(*)
+0
+SET @n=2;
+EXECUTE limited_count USING @q,@n;
+COUNT(*)
+2
+SET @n=20;
+EXECUTE limited_count USING @q,@n;
+COUNT(*)
+5
+SET @q='absentword';
+EXECUTE limited_count USING @q,@n;
+COUNT(*)
+0
+DEALLOCATE PREPARE limited_count;
+PREPARE offset_count FROM 'SELECT COUNT(*) FROM (SELECT id FROM docs WHERE MATCH(body) AGAINST(?) LIMIT ? OFFSET ?) v';
+SET @q='database search', @n=2, @off=1;
+EXECUTE offset_count USING @q,@n,@off;
+COUNT(*)
+2
+SET @off=20;
+EXECUTE offset_count USING @q,@n,@off;
+COUNT(*)
+0
+DEALLOCATE PREPARE offset_count;
+PREPARE p FROM 'SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST(?)';
+SET @q='database search';
+EXECUTE p USING @q;
+COUNT(*)
+5
+SET @q='';
+EXECUTE p USING @q;
+COUNT(*)
+0
+SET @q='absentword';
+EXECUTE p USING @q;
+COUNT(*)
+0
+SET @q='search';
+EXECUTE p USING @q;
+COUNT(*)
+3
+DEALLOCATE PREPARE p;
+CREATE TABLE terms8(id INT PRIMARY KEY, body TEXT) CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+INSERT INTO terms8 VALUES
+(1,'termaba termabc termabe termabg'),
+(2,'termabb termabd termabf termabh'),
+(3,'termabi'),
+(4,NULL),
+(5,'termaba termabb termaba');
+CREATE FULLTEXT INDEX fti ON terms8(body) WITH PARSER beng;
+SELECT COUNT(*) AS eight_terms FROM terms8 WHERE MATCH(body) AGAINST('termaba termabb termabc termabd termabe termabf termabg termabh');
+eight_terms
+3
+SELECT COUNT(*) AS ninth_absent FROM terms8 WHERE MATCH(body) AGAINST('termaba termabb termabc termabd termabe termabf termabg termabh termabsent');
+ninth_absent
+3
+SELECT COUNT(*) AS ninth_present FROM terms8 WHERE MATCH(body) AGAINST('termaba termabb termabc termabd termabe termabf termabg termabh termabi');
+ninth_present
+4
+SELECT COUNT(*) AS repeated_terms FROM terms8 WHERE MATCH(body) AGAINST('termaba termaba termabb termabc termabd termabe termabf termabg termabh termabb');
+repeated_terms
+3
+SELECT COUNT(*) AS missing_terms FROM terms8 WHERE MATCH(body) AGAINST('absenta absentb absentc absentd absente absentf absentg absenth');
+missing_terms
+0
+SELECT COUNT(*) AS scored_terms FROM terms8 WHERE MATCH(body) AGAINST('termaba termabb termabc termabd termabe termabf termabg termabh') > 0;
+scored_terms
+3
+SELECT COUNT(*) FROM (SELECT id FROM terms8 WHERE MATCH(body) AGAINST('termaba termabb termabc termabd termabe termabf termabg termabh') LIMIT 2 OFFSET 1) v;
+COUNT(*)
+2
+SELECT /*+ OPT_PARAM('ROWSETS_MAX_ROWS', 0) */ COUNT(*) AS scalar_eight FROM terms8 WHERE MATCH(body) AGAINST('termaba termabb termabc termabd termabe termabf termabg termabh');
+scalar_eight
+3
+SELECT /*+ OPT_PARAM('ROWSETS_MAX_ROWS', 0) */ COUNT(*) AS scalar_nine FROM terms8 WHERE MATCH(body) AGAINST('termaba termabb termabc termabd termabe termabf termabg termabh termabsent');
+scalar_nine
+3
+SELECT /*+ OPT_PARAM('ROWSETS_MAX_ROWS', 0) */ COUNT(*) AS scalar_repeated FROM terms8 WHERE MATCH(body) AGAINST('termaba termaba termabb termabc termabd termabe termabf termabg termabh termabb');
+scalar_repeated
+3
+SELECT /*+ OPT_PARAM('ROWSETS_MAX_ROWS', 0) */ COUNT(*) AS scalar_missing FROM terms8 WHERE MATCH(body) AGAINST('absenta absentb absentc absentd absente absentf absentg absenth');
+scalar_missing
+0
+SELECT /*+ OPT_PARAM('ROWSETS_MAX_ROWS', 0) */ COUNT(*) FROM (SELECT id FROM terms8 WHERE MATCH(body) AGAINST('termaba termabb termabc termabd termabe termabf termabg termabh') LIMIT 2 OFFSET 1) v;
+COUNT(*)
+2
+DROP TABLE terms8;
+many_terms
+2
+START TRANSACTION;
+UPDATE docs SET body='database search' WHERE id=4;
+DELETE FROM docs WHERE id=1;
+SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST('database search');
+COUNT(*)
+5
+ROLLBACK;
+SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST('database search');
+COUNT(*)
+5
+UPDATE docs SET body='database search' WHERE id=4;
+DELETE FROM docs WHERE id=1;
+SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST('database search');
+COUNT(*)
+5
+DROP INDEX fti ON docs;
+CREATE FULLTEXT INDEX fti ON docs(body) WITH PARSER beng;
+SELECT COUNT(*) FROM docs WHERE MATCH(body) AGAINST('database search');
+COUNT(*)
+5
+CREATE TABLE cn(id INT PRIMARY KEY, body TEXT) CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+INSERT INTO cn VALUES (1,'数据库全文索引'),(2,'数据库 搜索'),(3,'测试数据库全文索引'),(4,NULL);
+CREATE FULLTEXT INDEX fti ON cn(body) WITH PARSER ik;
+SELECT COUNT(*) FROM cn WHERE MATCH(body) AGAINST('数据库 全文');
+COUNT(*)
+3
+SELECT id, ROUND(MATCH(body) AGAINST('数据库 全文'),12) AS score
+FROM cn WHERE MATCH(body) AGAINST('数据库 全文') ORDER BY score DESC,id;
+id	score
+1	0.371621621622
+2	0.371621621622
+3	0.350318471338
+SELECT COUNT(*) FROM (SELECT id FROM cn WHERE MATCH(body) AGAINST('数据库 全文') LIMIT 2) v;
+COUNT(*)
+2
+CREATE TABLE long_docs(id INT PRIMARY KEY, body LONGTEXT) CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+CREATE FULLTEXT INDEX fti ON long_docs(body) WITH PARSER beng;
+SELECT COUNT(*) FROM long_docs WHERE MATCH(body) AGAINST('batchaaa batchbxz');
+COUNT(*)
+2
+SELECT COUNT(*) FROM long_docs WHERE MATCH(body) AGAINST('batchbxz');
+COUNT(*)
+1
+SELECT id FROM long_docs WHERE MATCH(body) AGAINST('batchbxz') ORDER BY id;
+id
+1
+SELECT id FROM long_docs WHERE MATCH(body) AGAINST('batchaaa batchbxz') ORDER BY id;
+id
+1
+2
+SELECT COUNT(*) FROM (SELECT id FROM long_docs WHERE MATCH(body) AGAINST('batchaaa batchbxz') LIMIT 1) v;
+COUNT(*)
+1
+DROP INDEX fti ON long_docs;
+CREATE FULLTEXT INDEX fti ON long_docs(body) WITH PARSER beng;
+SELECT COUNT(*) FROM long_docs WHERE MATCH(body) AGAINST('batchaaa batchbxz');
+COUNT(*)
+2
+SELECT COUNT(*) FROM long_docs WHERE MATCH(body) AGAINST('batchbxz');
+COUNT(*)
+1
+SELECT id FROM long_docs WHERE MATCH(body) AGAINST('batchbxz') ORDER BY id;
+id
+1
+CREATE TABLE partition_docs(id INT PRIMARY KEY, body TEXT) CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci PARTITION BY HASH(id) PARTITIONS 2;
+INSERT INTO partition_docs VALUES (1,'database search'),(2,'database'),(3,'search'),(4,NULL);
+CREATE FULLTEXT INDEX fti ON partition_docs(body) WITH PARSER beng;
+SELECT COUNT(*) FROM partition_docs WHERE MATCH(body) AGAINST('database search');
+COUNT(*)
+3
+SELECT /*+ OPT_PARAM('ROWSETS_MAX_ROWS',0) */ COUNT(*) FROM partition_docs WHERE MATCH(body) AGAINST('database search');
+COUNT(*)
+3
+SELECT id FROM partition_docs WHERE MATCH(body) AGAINST('search') ORDER BY id;
+id
+1
+3
+DROP DATABASE q3_fts_v4_regression;
+USE test;

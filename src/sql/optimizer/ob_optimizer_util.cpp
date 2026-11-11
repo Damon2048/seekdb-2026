@@ -6953,16 +6953,24 @@ int ObOptimizerUtil::check_can_encode_sortkey(const common::ObIArray<OrderItem> 
     if (OB_FAIL(opt_params.get_bool_opt_param(ObOptParamHint::ENABLE_NEWSORT, can_sort_opt))) {
     }
   } else {
-    can_sort_opt &= config::_enable_newsort();
+    can_sort_opt = config::_enable_newsort();
+  }
 
-    for (int64_t i = 0; OB_SUCC(ret) && can_sort_opt && i < order_keys.count(); i++) {
-      if (!ObOrderPerservingEncoder::can_encode_sortkey(
-                            order_keys.at(i).expr_->get_data_type(),
-                            order_keys.at(i).expr_->get_collation_type())) {
-        can_sort_opt = false;
-      } else if (OB_FAIL(sort_keys.push_back(order_keys.at(i).expr_))) {
-      } else { /* do nothing */ }
+  // Explicit hints still require supported types and collations.
+  for (int64_t i = 0; OB_SUCC(ret) && can_sort_opt && i < order_keys.count(); ++i) {
+    const ObRawExpr *expr = order_keys.at(i).expr_;
+    if (OB_ISNULL(expr)) {
+      ret = OB_ERR_UNEXPECTED;
+    } else if (!ObOrderPerservingEncoder::can_encode_sortkey(expr->get_data_type(),
+                                                             expr->get_collation_type())
+        && !(has_hint && ObOrderPerservingEncoder::can_encode_varlen_sortkey(
+                            expr->get_data_type(), expr->get_collation_type()))) {
+      can_sort_opt = false;
+    } else if (OB_FAIL(sort_keys.push_back(order_keys.at(i).expr_))) {
     }
+  }
+
+  if (!has_hint) {
     old_can_opt = can_sort_opt;
 
     // add width / row size policy, EN_ENABLE_NEWSORT_FORCE tracepoint will skip it
